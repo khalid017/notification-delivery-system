@@ -43,7 +43,7 @@ CloudFront (one domain)
 
 1. A third-party app calls `POST /api/notifications` with `X-API-Key`.
 2. The API hashes the key, finds the tenant, validates the body, inserts a `notifications` document with status `queued`, sends the notification id to SQS, and returns `202 Accepted` with the id.
-3. If sending to SQS fails after the insert, the API sets the notification to `failed` with the error in `lastError` and returns `503`.
+3. If sending to SQS fails after the insert, the API sets the notification to `failed` with `lastError` = "Could not queue the notification for delivery." (a fixed message: tenants see `lastError`, so the exception details go to the logs only) and returns `503` with "Could not queue the notification. Try again later."
 4. SQS triggers the worker Lambda with one message (batch size 1).
 5. The worker calls `DeliveryProcessor` (section 6.4) and, if delivery failed, throws so SQS retries the message.
 6. The dashboard polls the API to show live status.
@@ -62,7 +62,7 @@ The same code runs locally. Only the queue differs, chosen in the API's `Program
 | `Queue__Url` | Queue | Email |
 | --- | --- | --- |
 | set (production) | `SqsNotificationQueue` sends to SQS. The worker Lambda consumes it | `SesEmailSender` |
-| empty (local) | `LocalNotificationQueue`: an in-process `Channel<string>` plus a hosted background service (`LocalDeliveryWorker`) that calls the same `DeliveryProcessor`, up to 3 attempts with a short delay between them | `SesEmailSender` (real SES) |
+| empty (local) | `LocalNotificationQueue`: an in-process `Channel<string>` plus a hosted background service (`LocalDeliveryWorker`) that calls the same `DeliveryProcessor`, up to 3 attempts with a **5-second** delay between them, one notification at a time. Queued ids live in memory and are lost if the API stops | `SesEmailSender` (real SES) |
 
 This lets you run the whole flow on your machine without deploying the worker Lambda, while still sending real email through SES.
 
@@ -145,6 +145,8 @@ Use the built-in authentication system with **two schemes**:
 | `Email__From` | The SES-verified sender address |
 
 **API, local only** (local mode sends mail itself): `Email__From`, plus AWS credentials and region from your normal AWS profile (`AWS_PROFILE`, `AWS_REGION`).
+
+`EmailOptions` (section `Email`, `[Required, EmailAddress] From`) is bound and validated only by hosts that send email, through `AddEmailSender(config)`: the Worker, and the API in local mode. The API Lambda in production never sends email, so it doesn't need `Email__From`. The region for everything is **us-east-1** (decided 2026-11-21).
 
 Lambda environment variables are encrypted at rest by default, but anyone with read access to the function in the console can see them. That is acceptable for a personal project.
 
@@ -325,11 +327,11 @@ Plain domain models `Tenant`, `Notification`, `DeliveryLog` in the `DomainModels
 | `AuthService` | Register (create tenant, hash password, generate API key), login (verify password, issue token), get current tenant. `RegisterAsync` returns `RegisteredTenant(Tenant, Token, ApiKey)` or null when the email is taken. `LoginAsync` returns `AuthSession(Tenant, Token)` or null for wrong credentials. `GetTenantAsync` |
 | `TokenService` | Create and describe the JWT (`CreateToken`, `CreateValidationParameters`). Reads `JwtOptions` and `TimeProvider` |
 | `ApiKeyService` | Generate a key, compute its SHA-256 hash and display prefix (`Generate`, `Hash`), check a key's shape (`HasValidFormat`), compare a key to a stored hash in constant time (`Matches`), regenerate for a tenant (added in B4.2) |
-| `NotificationService` | Create a notification, enqueue it, list and get notifications for a tenant. Handles the enqueue-failure case from section 1.3 |
+| `NotificationService` | `CreateAsync(tenantId, to, subject, body)` saves a `queued` notification (`to` trimmed) and enqueues its id. It returns the notification, or null when it was saved but couldn't be enqueued (then marked `failed`, section 1.3; the controller returns `503`). The request token is passed to the insert only. The enqueue and the failure update use `CancellationToken.None`, so a notification is never left `queued` with nothing in the queue. List and get for a tenant are added in B4 |
 | `DashboardService` | Stats (four count queries by status), paged list with status filter, detail with delivery attempts |
 | `DeliveryProcessor` | Delivers one notification (see 6.4) |
 
-**Registrations and lifetimes.** `AddServices()` registers `TimeProvider.System` (with `TryAddSingleton`, so tests or hosts can replace it), `TokenService` and `ApiKeyService` as singletons (stateless, thread-safe), and `AuthService` as scoped (one per request). `AddDataAccess()` registers the data access classes as singletons (no state, and Mongo collections are thread-safe).
+**Registrations and lifetimes.** `AddServices()` registers `TimeProvider.System` (with `TryAddSingleton`, so tests or hosts can replace it), `TokenService` and `ApiKeyService` as singletons (stateless, thread-safe), and `AuthService` and `NotificationService` as scoped (one per request). A separate `AddDelivery()` registers `DeliveryProcessor` as a singleton; only hosts that deliver email call it (the Worker, and the API in local mode). `AddDataAccess()` registers the data access classes as singletons (no state, and Mongo collections are thread-safe).
 
 **Expected outcomes are return values, not exceptions.** A taken email or wrong credentials come back as `null`, and the controller maps them to `409` / `401`. Exceptions are for the unexpected, and become `500` in the middleware.
 
@@ -357,7 +359,9 @@ Every method is async and takes `CancellationToken cancellationToken = default` 
   - `MongoIndexInitializer` creates the indexes (section 4).
   - `NotificationDataAccess` sets `updatedAt` itself from the injected `TimeProvider` (`AddDataAccess` also does `TryAddSingleton(TimeProvider.System)`, so it doesn't depend on `AddServices()` being called first). `ListAsync` sorts by `createdAt` descending and counts the total with the same filter. `DeliveryLogDataAccess.GetByNotificationAsync` sorts by `attempt` ascending.
   - The Services interfaces are the only thing Services sees, so moving to another database (SQL, DynamoDB) means new implementations of those interfaces and different registrations in `AddDataAccess`. Generics stay inside DataAccess. There is no generic repository interface in Services.
-- **Integrations:** `SesEmailSender` uses the SES v2 API with a plain-text body and the `Email__From` address. `SqsNotificationQueue` sends the notification id as the message body.
+- **Integrations:** `SesEmailSender` uses the SES v2 API with a plain-text UTF-8 subject and body and the `Email__From` address. It doesn't catch SDK errors: the exception message (e.g. "Email address is not verified…") becomes the attempt's `errorMessage`. `SqsNotificationQueue` sends the notification id as the message body.
+  - There is no single `AddIntegrations(config)`. Each adapter has its own registration method, so a host registers, and validates the settings of, only what it uses: `AddEmailSender(config)` (B3.2) and `AddSqsQueue(config)` (B5.1).
+  - The SES client is a singleton `AmazonSimpleEmailServiceV2Client` using the default AWS credential chain and region: the local profile, or the IAM role in Lambda.
 
 ### 6.4 DeliveryProcessor
 
@@ -376,11 +380,11 @@ Every method is async and takes `CancellationToken cancellationToken = default` 
 
 Callers:
 - **Worker Lambda:** `attempt` comes from `ApproximateReceiveCount`. On `Retry` or `FailedFinal` it **throws**, so SQS retries the message or moves it to the DLQ.
-- **LocalDeliveryWorker:** loops up to `maxAttempts` with a short delay while the result is `Retry`.
+- **LocalDeliveryWorker:** loops up to `maxAttempts` with a 5-second delay while the result is `Retry`. An unexpected exception (e.g. MongoDB down) is logged and the worker moves on to the next notification.
 
 ### 6.5 Api and Worker
 
-- **Api `Program.cs`:** the composition root. Calls `AddServices()`, `AddDataAccess(config)`, `AddIntegrations(config)`, configures both authentication schemes, the global exception middleware and the validation error shape, chooses the queue (SQS if `Queue__Url` is set, otherwise the local queue and worker), calls `AddAWSLambdaHosting(LambdaEventSource.HttpApi)`, and kicks off index creation. Pipeline order: `ExceptionHandlingMiddleware` → `UseStatusCodePages` → `UseAuthentication` (B2) → `UseAuthorization` → `MapControllers`. `AddAWSLambdaHosting` is wired from B1.3 (it has no effect under Kestrel). The local port is fixed at **5080** in `Properties/launchSettings.json`.
+- **Api `Program.cs`:** the composition root. Calls `AddServices()` and `AddDataAccess(config)`, configures both authentication schemes, the global exception middleware and the validation error shape, and chooses the queue. With `Queue__Url` empty (local), it calls `AddEmailSender(config)` and `AddDelivery()` and registers `LocalNotificationQueue` (also as `INotificationQueue`) and the `LocalDeliveryWorker` hosted service. Otherwise it calls `AddSqsQueue(config)` (B5.1). It also calls `AddAWSLambdaHosting(LambdaEventSource.HttpApi)`, and kicks off index creation. Pipeline order: `ExceptionHandlingMiddleware` → `UseStatusCodePages` → `UseAuthentication` (B2) → `UseAuthorization` → `MapControllers`. `AddAWSLambdaHosting` is wired from B1.3 (it has no effect under Kestrel). The local port is fixed at **5080** in `Properties/launchSettings.json`.
 - **Worker `Function.cs`:** builds the service provider once in a static constructor (so it is reused between invocations) and exposes `FunctionHandler(SQSEvent, ILambdaContext)`.
 
 ---
@@ -390,7 +394,7 @@ Callers:
 0. **SDK:** the .NET 10 SDK. `BE/global.json` makes `dotnet` use it even when a newer SDK is installed.
 1. **MongoDB:** `docker compose up -d` from the repo root (Docker Desktop must be running). The compose file contains only the official `mongo:8` image, published on `127.0.0.1:27017` only (the container has no authentication, so it must not be reachable from the network), with a named volume `mongo-data` for `/data/db`. The data lives in Docker's own storage, not in the repo folder (the repo is under OneDrive, which must not sync live database files). `docker compose stop` keeps the data. `docker compose down -v` deletes it. Inspect with `docker compose exec mongo mongosh notifications`. Alternatively, point `Mongo__ConnectionString` at your Atlas cluster and skip Docker.
 2. **API:** `dotnet run --project src/NotificationPlatform.Api`. Keep local settings in `appsettings.Development.json` (git-ignored) or .NET user-secrets: `Mongo__ConnectionString=mongodb://localhost:27017`, `Mongo__Database`, `Jwt__Secret`, `Email__From`, and no `Queue__Url`. Use a fixed local port, for example 5080, that the frontend's dev proxy points to.
-3. **Email locally uses real SES.** You need an AWS profile on your machine (`aws configure`) whose IAM user can call `ses:SendEmail`, and `AWS_REGION` set to the region where you verified your sender. While SES is in the sandbox, verify every recipient address you test with.
+3. **Email locally uses real SES.** You need an AWS profile on your machine (`aws configure`, region `us-east-1`) for an IAM user that can call `ses:SendEmail`. The one used is `notification-local-dev`: no console access, an inline policy allowing only `ses:SendEmail` and `ses:SendRawEmail`, and an access key used only on this machine. While SES is in the sandbox, verify every recipient address you test with. No domain is needed: verify single email addresses (skip the domain step of the SES "Get started" wizard). Mail from a Gmail sender sent through SES may land in spam.
 
 **Local check:** register through the API (curl or Postman), send a notification with the API key to a verified address, and see it arrive with status `delivered`. To test failure handling, send to an unverified address: SES rejects it, and you should see 3 failed attempts and a final `failed` status.
 
@@ -404,7 +408,7 @@ Pick **one region** and use it for everything, including the Atlas cluster. Do t
 
 1. **Budget alert.** In Billing, create a monthly budget of a few dollars with an email alert. Do this first.
 2. **MongoDB Atlas.** Create an M0 cluster in your chosen AWS region. Create one database user with read/write on the `notifications` database. Under Network Access, allow `0.0.0.0/0` (M0 has no private networking and Lambda has no fixed IP). Copy the connection string.
-3. **SES.** Verify the sender email address (the `Email__From` value). A new account is in the sandbox, so each recipient address you test with must be verified too. Requesting production access is optional and only needed for real recipients.
+3. **SES.** *(Done early, in B3.2, in us-east-1: sender verified as an email-address identity, no domain.)* Verify the sender email address (the `Email__From` value). A new account is in the sandbox, so each recipient address you test with must be verified too. Requesting production access is optional and only needed for real recipients.
 4. **SQS.**
    - Create the DLQ `notification-email-dlq` (standard).
    - Create `notification-email-queue` (standard) with visibility timeout **180 seconds** (at least 6 times the worker timeout) and a dead-letter queue pointing at the DLQ with **Maximum receives = 3**.
@@ -471,7 +475,7 @@ Unit tests live in `NotificationPlatform.Services.Tests` and use mocks of the Se
 | `TokenService` | Token contains the expected claims and expiry. An expired or tampered token fails validation |
 | `AuthService` | Register hashes the password and generates an API key. Duplicate email fails. Login with a wrong password fails |
 | `ApiKeyService` | Generated keys have the `np_` prefix. The hash is deterministic. Two keys differ. Format check accepts generated keys and rejects malformed ones. `Matches` is true only for the key's own hash |
-| `NotificationService` | Creates a `queued` notification and enqueues its id. If enqueue fails, the notification is marked `failed` |
+| `NotificationService` | Creates a `queued` notification and enqueues its id. If enqueue fails, the notification is marked `failed` with the fixed message and null is returned. A request cancelled after the insert still enqueues (non-cancellable token) |
 | `DeliveryProcessor` | Success on first attempt. Failure then success. Final failure at the last attempt. Nothing to claim (already delivered, duplicate) is skipped without sending. Cancellation after a successful send still records it. Uses a hand-written `FakeEmailSender` |
 
 End-to-end checks are the manual "done when" checks in the plan's milestones and the smoke test in section 8.6.
@@ -509,3 +513,7 @@ Decisions made during the build that change or refine this specification. Each o
 | 2026-11-18 | B3.1 | Atomic claim: `TryClaimAsync(id, attempt)` (one `FindOneAndUpdate`, matches `queued`/`processing` with `attempts < attempt`) replaces `GetByIdForProcessingAsync` + `MarkProcessingAsync`, so duplicate SQS messages can't send twice and a crashed attempt is still retried. Matches interview guide §19 | 6.2, 6.4 |
 | 2026-11-18 | B3.1 | Second notifications index is `{ tenantId: 1, status: 1, createdAt: -1 }` (ESR) instead of `{ tenantId: 1, status: 1 }`. Matches interview guide §19 | 4 |
 | 2026-11-18 | B3.1 | `DeliveryResult(Outcome, Error)` with `DeliveryOutcome` enum, `DeliveryProcessor.MaxAttempts = 3`. Failure bookkeeping also uses `CancellationToken.None`; a cancelled send is not recorded as a failed attempt. Processor registered in B3.2. DALs take `updatedAt` from `TimeProvider` | 6.3, 6.4, 9 |
+| 2026-11-21 | B3.2 | `AddIntegrations(config)` replaced by per-adapter `AddEmailSender(config)` (now) and `AddSqsQueue(config)` (B5.1), so the production API Lambda doesn't need `Email__From`. `EmailOptions` bound only where email is sent. New `AddDelivery()` registers `DeliveryProcessor`. Region us-east-1 | 3, 6.2, 6.3, 6.5 |
+| 2026-11-21 | B3.2 | `NotificationService.CreateAsync` returns the notification or null (enqueue failed). Request token only on the insert, `CancellationToken.None` for the enqueue and the failure update. `lastError` and the 503 use fixed messages, never exception details | 1.3, 6.2, 9 |
+| 2026-11-21 | B3.2 | Local worker: 5-second retry delay, one notification at a time, unexpected errors logged without stopping the worker | 1.5, 6.4 |
+| 2026-11-21 | B3.2 | SES set up early (B6.1 step 3): email-address identities, no domain. Local IAM user `notification-local-dev` limited to `ses:SendEmail`/`ses:SendRawEmail` | 7, 8.1 |

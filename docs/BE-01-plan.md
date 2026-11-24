@@ -146,9 +146,9 @@ BE/
 │   │   └── ServiceCollectionExtensions.cs        AddDataAccess(config)
 │   │
 │   ├── NotificationPlatform.Integrations/        AWS adapters
-│   │   ├── Email/SesEmailSender.cs
+│   │   ├── Email/                                SesEmailSender, EmailOptions
 │   │   ├── Queue/SqsNotificationQueue.cs
-│   │   └── ServiceCollectionExtensions.cs        AddIntegrations(config)
+│   │   └── ServiceCollectionExtensions.cs        AddEmailSender(config), AddSqsQueue(config)
 │   │
 │   ├── NotificationPlatform.Api/                 host 1: HTTP (Lambda + Kestrel)
 │   │   ├── Controllers/                          Auth, Tenants, Notifications, Dashboard, Health
@@ -187,7 +187,7 @@ Api / Worker ──► DataAccess ───┐
 1. **The consumer owns the abstraction.** Interfaces live in `Services/Abstractions`, because Services is the project that uses them. DataAccess and Integrations implement them. Never put an interface in the same project as its implementation.
 2. **Domain has no references and no NuGet packages.** Domain models (folder `DomainModels/`, namespace `NotificationPlatform.Domain.DomainModels`) are plain C# classes with no MongoDB attributes. DataAccess maps them with driver conventions instead (BE-02 section 6.3). Ids are strings generated in DataAccess with `ObjectId.GenerateNewId().ToString()`.
 3. **Services never references MongoDB or AWS packages.**
-4. **Hosts only wire things up.** Api and Worker call `AddServices()`, `AddDataAccess(config)` and `AddIntegrations(config)`. Controllers call Services only, never a data access class.
+4. **Hosts only wire things up.** Api and Worker call `AddServices()` and `AddDataAccess(config)`, plus only the adapters they use: `AddEmailSender(config)` with `AddDelivery()` where email is sent (Worker, API in local mode), `AddSqsQueue(config)` in the production API. Controllers call Services only, never a data access class.
 5. **Controllers never return entities.** Map to response DTOs so `passwordHash` and `apiKeyHash` can't leak.
 6. **One `DeliveryProcessor`** in Services is used by both the Worker Lambda and the API's local mode.
 7. **Exactly these six `src` projects plus one test project.** Do not add more.
@@ -227,3 +227,4 @@ Decisions made during the build that change or refine this plan. Each one is als
 | 2026-11-15 | B1.3 | Api gains `Middleware/` (exception handling) and `Validation/` (validation error factory, status code pages) folders | 6.2 |
 | 2026-11-16 | B2.2 | Code convention: method parameters get full names (`cancellationToken`, not `ct`). Short lambda parameters (`n => n.TenantId`) are fine | 6.4 |
 | 2026-11-18 | B3.1 | Services `Delivery/` also holds `DeliveryResult` and the `DeliveryOutcome` enum. Atomic claim and ESR index decisions are in BE-02 Change Log | 6.2 |
+| 2026-11-21 | B3.2 | `AddIntegrations` replaced by per-adapter `AddEmailSender` / `AddSqsQueue`; Services gains `AddDelivery()`. Services and Integrations get framework-only `Microsoft.Extensions.*` packages (logging, options binding/validation). SES set up early in us-east-1 | 6.2, 6.4 |

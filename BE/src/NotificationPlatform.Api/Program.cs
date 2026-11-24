@@ -3,19 +3,21 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using NotificationPlatform.Api.Auth;
 using NotificationPlatform.Api.Middleware;
+using NotificationPlatform.Api.Queue;
 using NotificationPlatform.Api.Validation;
 using NotificationPlatform.DataAccess;
 using NotificationPlatform.Integrations;
 using NotificationPlatform.Services;
+using NotificationPlatform.Services.Abstractions;
 using NotificationPlatform.Services.Auth;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Layers. Each project registers its own classes; options are validated on startup.
+// AWS adapters are registered below, depending on the queue mode.
 builder.Services
     .AddServices()
-    .AddDataAccess(builder.Configuration)
-    .AddIntegrations(builder.Configuration);
+    .AddDataAccess(builder.Configuration);
 
 // Dashboard JWT settings. Bound here, not in AddServices(), because the Worker has no JWT secret.
 builder.Services.AddOptions<JwtOptions>()
@@ -36,7 +38,16 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
         options.TokenValidationParameters = tokenService.CreateValidationParameters(); // one definition (B2.1)
     });
 
-// B3.2 / B5.1: queue selection (SQS when Queue:Url is set, otherwise the local queue and worker).
+// Queue selection (BE-02 section 1.5). Local mode when Queue:Url is empty: an in-process queue and
+// background worker deliver through real SES, so this host also needs the email sender and processor.
+if (string.IsNullOrWhiteSpace(builder.Configuration["Queue:Url"]))
+{
+    builder.Services.AddEmailSender(builder.Configuration).AddDelivery();
+    builder.Services.AddSingleton<LocalNotificationQueue>();
+    builder.Services.AddSingleton<INotificationQueue>(provider => provider.GetRequiredService<LocalNotificationQueue>());
+    builder.Services.AddHostedService<LocalDeliveryWorker>();
+}
+// B5.1: otherwise register the SQS queue (production; the worker Lambda delivers).
 
 // Controllers. System.Text.Json uses camelCase by default.
 builder.Services.AddControllers()

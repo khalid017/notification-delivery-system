@@ -1,0 +1,30 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using NotificationPlatform.Api.Auth;
+using NotificationPlatform.Api.DTOs;
+using NotificationPlatform.Services.Notifications;
+
+namespace NotificationPlatform.Api.Controllers;
+
+/// <summary>Public API for third-party apps, authenticated with <c>X-API-Key</c> (BE-02 section 5.5).</summary>
+[ApiController]
+[Route("api/notifications")]
+[Authorize(AuthenticationSchemes = ApiKeyAuthenticationHandler.SchemeName)]
+public class NotificationsController(NotificationService notificationService) : ControllerBase
+{
+    [HttpPost]
+    public async Task<IActionResult> Send(SendRequest request, CancellationToken cancellationToken)
+    {
+        var notification = await notificationService.CreateAsync(
+            User.GetTenantId(), request.To, request.Subject, request.Body, cancellationToken);
+
+        if (notification is null)
+        {
+            return StatusCode(
+                StatusCodes.Status503ServiceUnavailable,
+                new ErrorResponse("Could not queue the notification. Try again later."));
+        }
+
+        return Accepted(new SendResponse(notification.Id, notification.Status));
+    }
+}

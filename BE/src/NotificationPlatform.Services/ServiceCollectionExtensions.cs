@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NotificationPlatform.Services.Auth;
+using NotificationPlatform.Services.Delivery;
+using NotificationPlatform.Services.Notifications;
 
 namespace NotificationPlatform.Services;
 
@@ -17,6 +19,18 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<TokenService>();
         services.AddSingleton<ApiKeyService>();
         services.AddScoped<AuthService>();
+        services.AddScoped<NotificationService>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers <see cref="DeliveryProcessor"/>. Only hosts that deliver email call this (the Worker, and the
+    /// API in local mode), together with an <c>IEmailSender</c>.
+    /// </summary>
+    public static IServiceCollection AddDelivery(this IServiceCollection services)
+    {
+        services.AddSingleton<DeliveryProcessor>();
 
         return services;
     }

@@ -44,7 +44,7 @@ Specs: `docs/BE-01-plan.md` (what and order) and `docs/BE-02-details.md` (how). 
   `NotificationDataAccess`, `DeliveryLogDataAccess` and `DeliveryProcessor` (BE-02 section 6.4). Unit tests with a fake `IEmailSender`.
   *Done when:* tests pass for success, retry then success, final failure and the already-delivered skip.
 
-- [ ] **B3.2 Notifications service and send endpoint**
+- [x] **B3.2 Notifications service and send endpoint**
   `SesEmailSender`, `NotificationService` (create, enqueue, handle enqueue failure), `LocalNotificationQueue` with `LocalDeliveryWorker` (3 attempts), and `POST /api/notifications` with API key auth. Unit tests for `NotificationService`.
   *Done when:* sending to a verified address delivers a real email and the status becomes `delivered`. Sending to an unverified address ends as `failed` with 3 delivery logs.
 
