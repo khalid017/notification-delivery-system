@@ -1,0 +1,290 @@
+/* Design system (FE-02 section 1). Components use these tokens and classes; no hard-coded colors elsewhere. */
+@import '@fontsource-variable/inter';
+
+/* ---------- Tokens ---------- */
+:root {
+  --color-brand: #1e3a8a;
+  --color-brand-hover: #1e40af;
+  --color-bg: #f8f9fc;
+  --color-surface: #ffffff;
+  --color-border: #e2e8f0;
+  --color-text: #0f172a;
+  --color-muted: #64748b;
+  --color-danger: #b91c1c;
+  --color-danger-bg: #fef2f2;
+  --color-danger-border: #fecaca;
+  --color-row-hover: #f1f5f9;
+  --color-table-header: #f8fafc;
+
+  --badge-queued-bg: #f1f5f9;
+  --badge-queued-fg: #475569;
+  --badge-processing-bg: #ffedd5;
+  --badge-processing-fg: #9a3412;
+  --badge-delivered-bg: #dcfce7;
+  --badge-delivered-fg: #166534;
+  --badge-failed-bg: #fee2e2;
+  --badge-failed-fg: #991b1b;
+
+  --banner-success-bg: #dcfce7;
+  --banner-success-fg: #166534;
+  --banner-warning-bg: #fef3c7;
+  --banner-warning-fg: #92400e;
+
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06);
+
+  --sidebar-width: 240px;
+  --header-height: 64px;
+
+  --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+/* ---------- Base ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+/* ---------- Card ---------- */
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: 24px;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--color-brand);
+  color: var(--color-surface);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-brand-hover);
+}
+
+.btn-secondary {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--color-row-hover);
+}
+
+/* ---------- Form fields ---------- */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  font-weight: 500;
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  padding: 0 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.field input {
+  height: 40px;
+}
+
+.field textarea {
+  padding: 10px 12px;
+  resize: vertical;
+}
+
+.field input:focus-visible,
+.field textarea:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 0;
+  border-color: transparent;
+}
+
+/* Invalid only once touched (or marked by the component, e.g. after submit or a server error). */
+.field input.ng-invalid.ng-touched,
+.field textarea.ng-invalid.ng-touched,
+.field .is-invalid {
+  border-color: var(--color-danger-border);
+}
+
+.field-error {
+  color: var(--color-danger);
+  font-size: 13px;
+}
+
+.field-hint {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+/* ---------- Links ---------- */
+.link {
+  color: var(--color-brand);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+/* ---------- Status badges ---------- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.badge-queued {
+  background: var(--badge-queued-bg);
+  color: var(--badge-queued-fg);
+}
+
+.badge-processing {
+  background: var(--badge-processing-bg);
+  color: var(--badge-processing-fg);
+}
+
+.badge-delivered {
+  background: var(--badge-delivered-bg);
+  color: var(--badge-delivered-fg);
+}
+
+.badge-failed {
+  background: var(--badge-failed-bg);
+  color: var(--badge-failed-fg);
+}
+
+/* ---------- Tables ---------- */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  height: 40px;
+  padding: 0 16px;
+  background: var(--color-table-header);
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.table td {
+  height: 48px;
+  padding: 0 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.table tr.clickable {
+  cursor: pointer;
+}
+
+.table tr.clickable:hover td {
+  background: var(--color-row-hover);
+}
+
+/* ---------- Utilities ---------- */
+.mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.muted {
+  color: var(--color-muted);
+}
