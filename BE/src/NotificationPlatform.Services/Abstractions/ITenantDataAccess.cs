@@ -17,5 +17,6 @@ public interface ITenantDataAccess
     /// </summary>
     Task<bool> InsertAsync(Tenant tenant, CancellationToken cancellationToken = default);
 
-    Task UpdateApiKeyAsync(string tenantId, string apiKeyHash, string apiKeyPrefix, CancellationToken cancellationToken = default);
+    /// <summary>Replaces the tenant's API key hash and prefix. Returns false when no tenant has that id.</summary>
+    Task<bool> UpdateApiKeyAsync(string tenantId, string apiKeyHash, string apiKeyPrefix, CancellationToken cancellationToken = default);
 }

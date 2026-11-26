@@ -229,3 +229,4 @@ Decisions made during the build that change or refine this plan. Each one is als
 | 2026-11-18 | B3.1 | Services `Delivery/` also holds `DeliveryResult` and the `DeliveryOutcome` enum. Atomic claim and ESR index decisions are in BE-02 Change Log | 6.2 |
 | 2026-11-21 | B3.2 | `AddIntegrations` replaced by per-adapter `AddEmailSender` / `AddSqsQueue`; Services gains `AddDelivery()`. Services and Integrations get framework-only `Microsoft.Extensions.*` packages (logging, options binding/validation). SES set up early in us-east-1 | 6.2, 6.4 |
 | 2026-11-26 | B4.1 | Notification list and detail live in `NotificationService` (used by both the dashboard and the public API controllers); `DashboardService` holds only the dashboard-only stats. Details in BE-02 Change Log | 6.2 |
+| 2026-11-26 | B4.2 | Api gains `TenantsController` (key regeneration). Regeneration lives in `AuthService`, so `ApiKeyService` stays free of data access. Details in BE-02 Change Log | 6.2 |

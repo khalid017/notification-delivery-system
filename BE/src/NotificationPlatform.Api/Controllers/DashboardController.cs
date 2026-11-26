@@ -17,6 +17,23 @@ public class DashboardController(DashboardService dashboardService, Notification
 {
     private const string InvalidStatusMessage = "Status must be one of: queued, processing, delivered, failed.";
 
+    /// <summary>Sends an email as the logged-in tenant: the same flow as the public <c>POST /api/notifications</c>.</summary>
+    [HttpPost("test-email")]
+    public async Task<IActionResult> SendTestEmail(SendRequest request, CancellationToken cancellationToken)
+    {
+        var notification = await notificationService.CreateAsync(
+            User.GetTenantId(), request.To, request.Subject, request.Body, cancellationToken);
+
+        if (notification is null)
+        {
+            return StatusCode(
+                StatusCodes.Status503ServiceUnavailable,
+                new ErrorResponse(NotificationsController.EnqueueFailedMessage));
+        }
+
+        return Accepted(new SendResponse(notification.Id, notification.Status));
+    }
+
     [HttpGet("stats")]
     public async Task<IActionResult> Stats(CancellationToken cancellationToken)
     {

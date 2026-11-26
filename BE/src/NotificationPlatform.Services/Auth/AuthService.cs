@@ -66,5 +66,17 @@ public class AuthService(ITenantDataAccess tenants, TokenService tokens, ApiKeyS
     public Task<Tenant?> GetTenantAsync(string tenantId, CancellationToken cancellationToken = default) =>
         tenants.GetByIdAsync(tenantId, cancellationToken);
 
+    /// <summary>
+    /// Replaces the tenant's API key. Returns the new key (shown once), or null when the tenant no longer exists.
+    /// The old key stops working at once: the API key handler looks the hash up on every request, with no cache.
+    /// </summary>
+    public async Task<GeneratedApiKey?> RegenerateApiKeyAsync(string tenantId, CancellationToken cancellationToken = default)
+    {
+        var apiKey = apiKeys.Generate();
+        var updated = await tenants.UpdateApiKeyAsync(tenantId, apiKey.Hash, apiKey.Prefix, cancellationToken);
+
+        return updated ? apiKey : null;
+    }
+
     private static string NormaliseEmail(string email) => email.Trim().ToLowerInvariant();
 }

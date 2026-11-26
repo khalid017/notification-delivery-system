@@ -12,6 +12,9 @@ namespace NotificationPlatform.Api.Controllers;
 [Authorize(AuthenticationSchemes = ApiKeyAuthenticationHandler.SchemeName)]
 public class NotificationsController(NotificationService notificationService) : ControllerBase
 {
+    /// <summary>The 503 message when a notification was saved but couldn't be queued. Shared with the dashboard's test email.</summary>
+    public const string EnqueueFailedMessage = "Could not queue the notification. Try again later.";
+
     [HttpPost]
     public async Task<IActionResult> Send(SendRequest request, CancellationToken cancellationToken)
     {
@@ -22,7 +25,7 @@ public class NotificationsController(NotificationService notificationService) : 
         {
             return StatusCode(
                 StatusCodes.Status503ServiceUnavailable,
-                new ErrorResponse("Could not queue the notification. Try again later."));
+                new ErrorResponse(EnqueueFailedMessage));
         }
 
         return Accepted(new SendResponse(notification.Id, notification.Status));

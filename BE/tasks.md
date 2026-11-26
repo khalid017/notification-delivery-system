@@ -54,7 +54,7 @@ Specs: `docs/BE-01-plan.md` (what and order) and `docs/BE-02-details.md` (how). 
   `DashboardService` and the Dashboard controller: `stats`, `notifications` list with status filter and paging, and `notifications/{id}` with delivery attempts.
   *Done when:* each endpoint matches the contract in BE-02 section 5, and an unknown or another tenant's id returns 404.
 
-- [ ] **B4.2 Test email and key regeneration**
+- [x] **B4.2 Test email and key regeneration**
   `POST /api/dashboard/test-email` and `POST /api/tenants/keys`.
   *Done when:* a test email is sent as the logged-in tenant, and after regenerating, the old key returns 401 and the new key works.
 

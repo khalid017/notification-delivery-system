@@ -101,6 +101,30 @@ public class AuthServiceTests
         Assert.Same(tenant, await _authService.GetTenantAsync(tenant.Id));
     }
 
+    [Fact]
+    public async Task RegenerateApiKey_SavesNewHashAndPrefixAndReturnsKey()
+    {
+        _tenants.UpdateApiKeyAsync("tenant-1", Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(true);
+
+        var apiKey = await _authService.RegenerateApiKeyAsync("tenant-1");
+
+        Assert.NotNull(apiKey);
+        Assert.True(_apiKeys.HasValidFormat(apiKey.Key));
+        Assert.Equal(_apiKeys.Hash(apiKey.Key), apiKey.Hash);
+        Assert.Equal(apiKey.Key[..11], apiKey.Prefix); // "np_" + 8 characters
+        await _tenants.Received(1).UpdateApiKeyAsync("tenant-1", apiKey.Hash, apiKey.Prefix, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RegenerateApiKey_WhenTenantMissing_ReturnsNull()
+    {
+        _tenants.UpdateApiKeyAsync("deleted-tenant", Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        Assert.Null(await _authService.RegenerateApiKeyAsync("deleted-tenant"));
+    }
+
     private static Tenant ExistingTenant(string password) => new()
     {
         Id = "6af8daacb866548119b05e33",

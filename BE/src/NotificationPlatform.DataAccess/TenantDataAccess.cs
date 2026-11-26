@@ -35,13 +35,15 @@ internal sealed class TenantDataAccess(MongoContext context) : MongoDataAccessBa
         }
     }
 
-    public async Task UpdateApiKeyAsync(
+    public async Task<bool> UpdateApiKeyAsync(
         string tenantId, string apiKeyHash, string apiKeyPrefix, CancellationToken cancellationToken = default)
     {
         var update = Builders<Tenant>.Update
             .Set(tenant => tenant.ApiKeyHash, apiKeyHash)
             .Set(tenant => tenant.ApiKeyPrefix, apiKeyPrefix);
 
-        await Collection.UpdateOneAsync(tenant => tenant.Id == tenantId, update, cancellationToken: cancellationToken);
+        var result = await Collection.UpdateOneAsync(tenant => tenant.Id == tenantId, update, cancellationToken: cancellationToken);
+
+        return result.MatchedCount == 1;
     }
 }

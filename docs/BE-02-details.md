@@ -271,7 +271,7 @@ How every error gets this shape (decided in B1.3):
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| POST | `/tenants/keys` | Bearer | Regenerate the API key. Returns `RegenerateResponse` once. The old key stops working immediately |
+| POST | `/tenants/keys` | Bearer | Regenerate the API key. Returns `200 RegenerateResponse` once. The old key stops working immediately: the API key handler looks the hash up on every request, with no cache. A valid token for a tenant that no longer exists returns `401` |
 
 ### 5.4 Dashboard
 
@@ -280,7 +280,7 @@ How every error gets this shape (decided in B1.3):
 | GET | `/dashboard/stats` | Bearer | Returns `Stats` |
 | GET | `/dashboard/notifications?status=&page=&pageSize=` | Bearer | Returns `Page<NotificationItem>`, newest first. `status` is optional |
 | GET | `/dashboard/notifications/{id}` | Bearer | Returns `NotificationDetail`. Unknown id or another tenant's id returns `404` |
-| POST | `/dashboard/test-email` | Bearer | Body `SendRequest`. Returns `202 SendResponse`. Sends as the logged-in tenant |
+| POST | `/dashboard/test-email` | Bearer | Body `SendRequest`. Returns `202 SendResponse`. Sends as the logged-in tenant, through the same `NotificationService.CreateAsync` as the public `POST /notifications`, with the same `503` message when it can't be queued |
 
 ### 5.5 Public API
 
@@ -324,9 +324,9 @@ Plain domain models `Tenant`, `Notification`, `DeliveryLog` in the `DomainModels
 
 | Class | Responsibility |
 | --- | --- |
-| `AuthService` | Register (create tenant, hash password, generate API key), login (verify password, issue token), get current tenant. `RegisterAsync` returns `RegisteredTenant(Tenant, Token, ApiKey)` or null when the email is taken. `LoginAsync` returns `AuthSession(Tenant, Token)` or null for wrong credentials. `GetTenantAsync` |
+| `AuthService` | Register (create tenant, hash password, generate API key), login (verify password, issue token), get current tenant. `RegisterAsync` returns `RegisteredTenant(Tenant, Token, ApiKey)` or null when the email is taken. `LoginAsync` returns `AuthSession(Tenant, Token)` or null for wrong credentials. `GetTenantAsync`. `RegenerateApiKeyAsync(tenantId)` generates a new key, saves its hash and prefix, and returns the `GeneratedApiKey` (shown once) or null when the tenant no longer exists |
 | `TokenService` | Create and describe the JWT (`CreateToken`, `CreateValidationParameters`). Reads `JwtOptions` and `TimeProvider` |
-| `ApiKeyService` | Generate a key, compute its SHA-256 hash and display prefix (`Generate`, `Hash`), check a key's shape (`HasValidFormat`), compare a key to a stored hash in constant time (`Matches`), regenerate for a tenant (added in B4.2) |
+| `ApiKeyService` | Generate a key, compute its SHA-256 hash and display prefix (`Generate`, `Hash`), check a key's shape (`HasValidFormat`), compare a key to a stored hash in constant time (`Matches`). Pure and stateless, no database: regeneration lives in `AuthService` |
 | `NotificationService` | `CreateAsync(tenantId, to, subject, body)` saves a `queued` notification (`to` trimmed) and enqueues its id. It returns the notification, or null when it was saved but couldn't be enqueued (then marked `failed`, section 1.3; the controller returns `503`). The request token is passed to the insert only. The enqueue and the failure update use `CancellationToken.None`, so a notification is never left `queued` with nothing in the queue. `ListAsync(tenantId, status, page, pageSize)` returns a `PagedResult<Notification>` (newest first, `pageSize` capped at `MaxPageSize = 100`). `GetDetailsAsync(tenantId, id)` returns `NotificationDetails(Notification, Attempts)` or null; the tenant-scoped lookup runs first, so another tenant's delivery logs are never read. Both reads are shared by the dashboard (JWT, B4.1) and the public API (API key, B4.3) |
 | `DashboardService` | Dashboard-only reads: `GetStatsAsync(tenantId)` returns `NotificationStats` from four `CountByStatusAsync` queries run in parallel (`Task.WhenAll`), each served by the `{ tenantId, status, createdAt }` index. The list and detail live in `NotificationService` because the public API needs them too |
 | `DeliveryProcessor` | Delivers one notification (see 6.4) |
@@ -341,7 +341,7 @@ Plain domain models `Tenant`, `Notification`, `DeliveryLog` in the `DomainModels
 
 | Interface | Methods (indicative) |
 | --- | --- |
-| `ITenantDataAccess` | `GetByIdAsync`, `GetByEmailAsync` (exact match on the normalised email), `GetByApiKeyHashAsync`, `InsertAsync` (returns `false` when the email is already registered: DataAccess translates the unique-index duplicate-key error, so the check is race-free and Services never sees a Mongo type), `UpdateApiKeyAsync` |
+| `ITenantDataAccess` | `GetByIdAsync`, `GetByEmailAsync` (exact match on the normalised email), `GetByApiKeyHashAsync`, `InsertAsync` (returns `false` when the email is already registered: DataAccess translates the unique-index duplicate-key error, so the check is race-free and Services never sees a Mongo type), `UpdateApiKeyAsync` (returns `false` when no tenant has that id) |
 | `INotificationDataAccess` | `InsertAsync`, `GetByIdAsync(tenantId, id)`, `TryClaimAsync(id, attempt)` (atomic claim for one delivery attempt, see 6.4; returns the updated notification or null), `UpdateStatusAsync(id, status, lastError, deliveredAt)` (sets all three plus `updatedAt`; a null `lastError` clears it), `ListAsync(tenantId, status, page, pageSize)` returning `(Items, Total)` newest first, `CountByStatusAsync(tenantId, status)` |
 | `IDeliveryLogDataAccess` | `InsertAsync`, `GetByNotificationAsync(notificationId)` (oldest first) |
 | `IEmailSender` | `SendAsync(to, subject, body, cancellationToken)` |
@@ -473,7 +473,7 @@ Unit tests live in `NotificationPlatform.Services.Tests` and use mocks of the Se
 | Area | Cases |
 | --- | --- |
 | `TokenService` | Token contains the expected claims and expiry. An expired or tampered token fails validation |
-| `AuthService` | Register hashes the password and generates an API key. Duplicate email fails. Login with a wrong password fails |
+| `AuthService` | Register hashes the password and generates an API key. Duplicate email fails. Login with a wrong password fails. Regenerate saves the new key's hash and prefix and returns the key; a missing tenant returns null |
 | `ApiKeyService` | Generated keys have the `np_` prefix. The hash is deterministic. Two keys differ. Format check accepts generated keys and rejects malformed ones. `Matches` is true only for the key's own hash |
 | `NotificationService` | Creates a `queued` notification and enqueues its id. If enqueue fails, the notification is marked `failed` with the fixed message and null is returned. A request cancelled after the insert still enqueues (non-cancellable token). List caps `pageSize` at 100 and passes the status filter. Details return the attempts; an id not found for the tenant returns null without reading logs |
 | `DashboardService` | Stats count each status for the tenant |
@@ -520,3 +520,5 @@ Decisions made during the build that change or refine this specification. Each o
 | 2026-11-21 | B3.2 | SES set up early (B6.1 step 3): email-address identities, no domain. Local IAM user `notification-local-dev` limited to `ses:SendEmail`/`ses:SendRawEmail` | 7, 8.1 |
 | 2026-11-26 | B4.1 | Read logic split: `NotificationService` gets `ListAsync` and `GetDetailsAsync` (shared with the public API in B4.3); `DashboardService` keeps only `GetStatsAsync` (four counts in parallel). New `PagedResult<T>`, `NotificationDetails`, `NotificationStats` | 6.2, 9 |
 | 2026-11-26 | B4.1 | Query validation on the dashboard list: `status` via `[AllowedValues]` (null allowed), `page`/`pageSize` via `[Range]`, so bad values return `400` with `fields`. `pageSize` over 100 is capped and the used value is returned. Query/route type errors show "The value is invalid." without echoing the input | 5.1, 5.7 |
+| 2026-11-26 | B4.2 | API key regeneration is `AuthService.RegenerateApiKeyAsync` (not `ApiKeyService`, which stays a pure crypto helper with no database). `ITenantDataAccess.UpdateApiKeyAsync` returns `bool` so a deleted tenant gives `401`. New `TenantsController` (`POST /api/tenants/keys`) | 5.3, 6.2, 9 |
+| 2026-11-26 | B4.2 | `POST /api/dashboard/test-email` reuses `NotificationService.CreateAsync`; the 503 message is one shared constant (`NotificationsController.EnqueueFailedMessage`) | 5.4 |
