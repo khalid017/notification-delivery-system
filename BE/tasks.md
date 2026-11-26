@@ -58,7 +58,7 @@ Specs: `docs/BE-01-plan.md` (what and order) and `docs/BE-02-details.md` (how). 
   `POST /api/dashboard/test-email` and `POST /api/tenants/keys`.
   *Done when:* a test email is sent as the logged-in tenant, and after regenerating, the old key returns 401 and the new key works.
 
-- [ ] **B4.3 Public read endpoints and isolation check**
+- [x] **B4.3 Public read endpoints and isolation check**
   `GET /api/notifications` and `GET /api/notifications/{id}` for API key callers.
   *Done when:* with two tenants registered, each only ever sees its own data on every endpoint, and every response matches the contract in section 5.
 

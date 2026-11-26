@@ -1,9 +1,7 @@
-using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NotificationPlatform.Api.Auth;
 using NotificationPlatform.Api.DTOs;
-using NotificationPlatform.Domain.Constants;
 using NotificationPlatform.Services.Dashboard;
 using NotificationPlatform.Services.Notifications;
 
@@ -15,8 +13,6 @@ namespace NotificationPlatform.Api.Controllers;
 [Authorize]
 public class DashboardController(DashboardService dashboardService, NotificationService notificationService) : ControllerBase
 {
-    private const string InvalidStatusMessage = "Status must be one of: queued, processing, delivered, failed.";
-
     /// <summary>Sends an email as the logged-in tenant: the same flow as the public <c>POST /api/notifications</c>.</summary>
     [HttpPost("test-email")]
     public async Task<IActionResult> SendTestEmail(SendRequest request, CancellationToken cancellationToken)
@@ -43,15 +39,10 @@ public class DashboardController(DashboardService dashboardService, Notification
     }
 
     [HttpGet("notifications")]
-    public async Task<IActionResult> List(
-        [FromQuery, AllowedValues(null, NotificationStatus.Queued, NotificationStatus.Processing,
-            NotificationStatus.Delivered, NotificationStatus.Failed, ErrorMessage = InvalidStatusMessage)]
-        string? status,
-        [FromQuery, Range(1, int.MaxValue, ErrorMessage = "Page must be at least 1.")] int page = 1,
-        [FromQuery, Range(1, int.MaxValue, ErrorMessage = "Page size must be at least 1.")] int pageSize = 10,
-        CancellationToken cancellationToken = default)
+    public async Task<IActionResult> List([FromQuery] NotificationListQuery query, CancellationToken cancellationToken)
     {
-        var result = await notificationService.ListAsync(User.GetTenantId(), status, page, pageSize, cancellationToken);
+        var result = await notificationService.ListAsync(
+            User.GetTenantId(), query.Status, query.Page, query.PageSize, cancellationToken);
 
         return Ok(PageResponse<NotificationItem>.From(result, NotificationItem.From));
     }

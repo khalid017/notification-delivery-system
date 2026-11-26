@@ -30,4 +30,22 @@ public class NotificationsController(NotificationService notificationService) : 
 
         return Accepted(new SendResponse(notification.Id, notification.Status));
     }
+
+    [HttpGet]
+    public async Task<IActionResult> List([FromQuery] NotificationListQuery query, CancellationToken cancellationToken)
+    {
+        var result = await notificationService.ListAsync(
+            User.GetTenantId(), query.Status, query.Page, query.PageSize, cancellationToken);
+
+        return Ok(PageResponse<NotificationItem>.From(result, NotificationItem.From));
+    }
+
+    [HttpGet("{id}")]
+    public async Task<IActionResult> Get(string id, CancellationToken cancellationToken)
+    {
+        var details = await notificationService.GetDetailsAsync(User.GetTenantId(), id, cancellationToken);
+
+        // Another tenant's id looks exactly like an unknown one: 404.
+        return details is null ? NotFound() : Ok(NotificationDetailResponse.From(details));
+    }
 }

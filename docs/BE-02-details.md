@@ -287,8 +287,8 @@ How every error gets this shape (decided in B1.3):
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
 | POST | `/notifications` | API key | Body `SendRequest`. Returns `202 SendResponse` |
-| GET | `/notifications?page=&pageSize=` | API key | Returns `Page<NotificationItem>` for the key's tenant |
-| GET | `/notifications/{id}` | API key | Returns `NotificationDetail` |
+| GET | `/notifications?status=&page=&pageSize=` | API key | Returns `Page<NotificationItem>` for the key's tenant, newest first. Same query parameters and validation as the dashboard list (`status` optional) |
+| GET | `/notifications/{id}` | API key | Returns `NotificationDetail`. Unknown id or another tenant's id returns `404` |
 
 ### 5.6 Other
 
@@ -306,11 +306,11 @@ How every error gets this shape (decided in B1.3):
 | `to` | Required, valid email address |
 | `subject` | Required, at most 200 characters |
 | `body` | Required, plain text, at most 10,000 characters |
-| `status` (filter) | Optional, one of `queued`, `processing`, `delivered`, `failed` (lowercase, exact), otherwise `400` |
+| `status` (filter) | Optional, one of `queued`, `processing`, `delivered`, `failed` (lowercase, exact), otherwise `400`. Applies to both lists (dashboard and public); the query string of both is one model, `NotificationListQuery` |
 | `page` | Default 1, minimum 1 (`0` or a non-number returns `400`). A page past the end returns an empty `items` list with the real `total` |
 | `pageSize` | Default 10, minimum 1 (`400` below that). Larger values are capped at 100, not rejected, and the response's `pageSize` shows the value used |
 
-Every notification query filters by the authenticated `tenantId`. A notification id belonging to another tenant returns `404`, not `403`.
+Every notification query filters by the authenticated `tenantId`. A notification id belonging to another tenant returns `404`, not `403`. The tenant id always comes from the credential (`User.GetTenantId()`, the JWT claim or the API key lookup), never from the body, query or route. Delivery logs are read by `notificationId` only after the tenant-scoped notification lookup succeeded (a tenant filter on the logs query was considered and not added, B4.3).
 
 ---
 
@@ -522,3 +522,5 @@ Decisions made during the build that change or refine this specification. Each o
 | 2026-11-26 | B4.1 | Query validation on the dashboard list: `status` via `[AllowedValues]` (null allowed), `page`/`pageSize` via `[Range]`, so bad values return `400` with `fields`. `pageSize` over 100 is capped and the used value is returned. Query/route type errors show "The value is invalid." without echoing the input | 5.1, 5.7 |
 | 2026-11-26 | B4.2 | API key regeneration is `AuthService.RegenerateApiKeyAsync` (not `ApiKeyService`, which stays a pure crypto helper with no database). `ITenantDataAccess.UpdateApiKeyAsync` returns `bool` so a deleted tenant gives `401`. New `TenantsController` (`POST /api/tenants/keys`) | 5.3, 6.2, 9 |
 | 2026-11-26 | B4.2 | `POST /api/dashboard/test-email` reuses `NotificationService.CreateAsync`; the 503 message is one shared constant (`NotificationsController.EnqueueFailedMessage`) | 5.4 |
+| 2026-11-26 | B4.3 | Public `GET /notifications` also accepts the `status` filter (user decision). Both lists bind one validated query model, `NotificationListQuery` (record with defaults). Delivery-log reads stay by `notificationId` only, behind the tenant-checked lookup (user decision) | 5.5, 5.7 |
+| 2026-11-26 | B4.3 | Two-tenant isolation verified on every endpoint (lists, details, stats, `me`): each tenant sees only its own data, the other's ids return `404` | 5.7 |
