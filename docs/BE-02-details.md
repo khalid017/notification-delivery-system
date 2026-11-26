@@ -256,7 +256,7 @@ How every error gets this shape (decided in B1.3):
 
 `fields` details:
 - Keys are camelCase field names. DataAnnotations errors (keyed by property name, `Password`) and JSON errors (keyed by JSON path, `$.password`) are both normalised to `password`. A missing or unreadable body is reported under `body`.
-- Raw JSON parser messages are not returned (`AllowInputFormatterExceptionMessages = false`), because they contain internal type names. A type mismatch or malformed JSON shows "The value is invalid." under the affected field.
+- Raw JSON parser messages are not returned (`AllowInputFormatterExceptionMessages = false`), because they contain internal type names. A type mismatch or malformed JSON shows "The value is invalid." under the affected field. A query or route value of the wrong type (`?page=abc`) gets the same message, and the input is not echoed back (`ModelBindingMessageProvider` in `AddControllers`, added in B4.1).
 - When the body is missing or unreadable, the extra "The request field is required." error for the action parameter is dropped.
 
 ### 5.2 Auth
@@ -306,9 +306,9 @@ How every error gets this shape (decided in B1.3):
 | `to` | Required, valid email address |
 | `subject` | Required, at most 200 characters |
 | `body` | Required, plain text, at most 10,000 characters |
-| `status` (filter) | Optional, one of `queued`, `processing`, `delivered`, `failed`, otherwise `400` |
-| `page` | Default 1, minimum 1 |
-| `pageSize` | Default 10, minimum 1, capped at 100 |
+| `status` (filter) | Optional, one of `queued`, `processing`, `delivered`, `failed` (lowercase, exact), otherwise `400` |
+| `page` | Default 1, minimum 1 (`0` or a non-number returns `400`). A page past the end returns an empty `items` list with the real `total` |
+| `pageSize` | Default 10, minimum 1 (`400` below that). Larger values are capped at 100, not rejected, and the response's `pageSize` shows the value used |
 
 Every notification query filters by the authenticated `tenantId`. A notification id belonging to another tenant returns `404`, not `403`.
 
@@ -327,11 +327,11 @@ Plain domain models `Tenant`, `Notification`, `DeliveryLog` in the `DomainModels
 | `AuthService` | Register (create tenant, hash password, generate API key), login (verify password, issue token), get current tenant. `RegisterAsync` returns `RegisteredTenant(Tenant, Token, ApiKey)` or null when the email is taken. `LoginAsync` returns `AuthSession(Tenant, Token)` or null for wrong credentials. `GetTenantAsync` |
 | `TokenService` | Create and describe the JWT (`CreateToken`, `CreateValidationParameters`). Reads `JwtOptions` and `TimeProvider` |
 | `ApiKeyService` | Generate a key, compute its SHA-256 hash and display prefix (`Generate`, `Hash`), check a key's shape (`HasValidFormat`), compare a key to a stored hash in constant time (`Matches`), regenerate for a tenant (added in B4.2) |
-| `NotificationService` | `CreateAsync(tenantId, to, subject, body)` saves a `queued` notification (`to` trimmed) and enqueues its id. It returns the notification, or null when it was saved but couldn't be enqueued (then marked `failed`, section 1.3; the controller returns `503`). The request token is passed to the insert only. The enqueue and the failure update use `CancellationToken.None`, so a notification is never left `queued` with nothing in the queue. List and get for a tenant are added in B4 |
-| `DashboardService` | Stats (four count queries by status), paged list with status filter, detail with delivery attempts |
+| `NotificationService` | `CreateAsync(tenantId, to, subject, body)` saves a `queued` notification (`to` trimmed) and enqueues its id. It returns the notification, or null when it was saved but couldn't be enqueued (then marked `failed`, section 1.3; the controller returns `503`). The request token is passed to the insert only. The enqueue and the failure update use `CancellationToken.None`, so a notification is never left `queued` with nothing in the queue. `ListAsync(tenantId, status, page, pageSize)` returns a `PagedResult<Notification>` (newest first, `pageSize` capped at `MaxPageSize = 100`). `GetDetailsAsync(tenantId, id)` returns `NotificationDetails(Notification, Attempts)` or null; the tenant-scoped lookup runs first, so another tenant's delivery logs are never read. Both reads are shared by the dashboard (JWT, B4.1) and the public API (API key, B4.3) |
+| `DashboardService` | Dashboard-only reads: `GetStatsAsync(tenantId)` returns `NotificationStats` from four `CountByStatusAsync` queries run in parallel (`Task.WhenAll`), each served by the `{ tenantId, status, createdAt }` index. The list and detail live in `NotificationService` because the public API needs them too |
 | `DeliveryProcessor` | Delivers one notification (see 6.4) |
 
-**Registrations and lifetimes.** `AddServices()` registers `TimeProvider.System` (with `TryAddSingleton`, so tests or hosts can replace it), `TokenService` and `ApiKeyService` as singletons (stateless, thread-safe), and `AuthService` and `NotificationService` as scoped (one per request). A separate `AddDelivery()` registers `DeliveryProcessor` as a singleton; only hosts that deliver email call it (the Worker, and the API in local mode). `AddDataAccess()` registers the data access classes as singletons (no state, and Mongo collections are thread-safe).
+**Registrations and lifetimes.** `AddServices()` registers `TimeProvider.System` (with `TryAddSingleton`, so tests or hosts can replace it), `TokenService` and `ApiKeyService` as singletons (stateless, thread-safe), and `AuthService`, `NotificationService` and `DashboardService` as scoped (one per request). A separate `AddDelivery()` registers `DeliveryProcessor` as a singleton; only hosts that deliver email call it (the Worker, and the API in local mode). `AddDataAccess()` registers the data access classes as singletons (no state, and Mongo collections are thread-safe).
 
 **Expected outcomes are return values, not exceptions.** A taken email or wrong credentials come back as `null`, and the controller maps them to `409` / `401`. Exceptions are for the unexpected, and become `500` in the middleware.
 
@@ -475,7 +475,8 @@ Unit tests live in `NotificationPlatform.Services.Tests` and use mocks of the Se
 | `TokenService` | Token contains the expected claims and expiry. An expired or tampered token fails validation |
 | `AuthService` | Register hashes the password and generates an API key. Duplicate email fails. Login with a wrong password fails |
 | `ApiKeyService` | Generated keys have the `np_` prefix. The hash is deterministic. Two keys differ. Format check accepts generated keys and rejects malformed ones. `Matches` is true only for the key's own hash |
-| `NotificationService` | Creates a `queued` notification and enqueues its id. If enqueue fails, the notification is marked `failed` with the fixed message and null is returned. A request cancelled after the insert still enqueues (non-cancellable token) |
+| `NotificationService` | Creates a `queued` notification and enqueues its id. If enqueue fails, the notification is marked `failed` with the fixed message and null is returned. A request cancelled after the insert still enqueues (non-cancellable token). List caps `pageSize` at 100 and passes the status filter. Details return the attempts; an id not found for the tenant returns null without reading logs |
+| `DashboardService` | Stats count each status for the tenant |
 | `DeliveryProcessor` | Success on first attempt. Failure then success. Final failure at the last attempt. Nothing to claim (already delivered, duplicate) is skipped without sending. Cancellation after a successful send still records it. Uses a hand-written `FakeEmailSender` |
 
 End-to-end checks are the manual "done when" checks in the plan's milestones and the smoke test in section 8.6.
@@ -517,3 +518,5 @@ Decisions made during the build that change or refine this specification. Each o
 | 2026-11-21 | B3.2 | `NotificationService.CreateAsync` returns the notification or null (enqueue failed). Request token only on the insert, `CancellationToken.None` for the enqueue and the failure update. `lastError` and the 503 use fixed messages, never exception details | 1.3, 6.2, 9 |
 | 2026-11-21 | B3.2 | Local worker: 5-second retry delay, one notification at a time, unexpected errors logged without stopping the worker | 1.5, 6.4 |
 | 2026-11-21 | B3.2 | SES set up early (B6.1 step 3): email-address identities, no domain. Local IAM user `notification-local-dev` limited to `ses:SendEmail`/`ses:SendRawEmail` | 7, 8.1 |
+| 2026-11-26 | B4.1 | Read logic split: `NotificationService` gets `ListAsync` and `GetDetailsAsync` (shared with the public API in B4.3); `DashboardService` keeps only `GetStatsAsync` (four counts in parallel). New `PagedResult<T>`, `NotificationDetails`, `NotificationStats` | 6.2, 9 |
+| 2026-11-26 | B4.1 | Query validation on the dashboard list: `status` via `[AllowedValues]` (null allowed), `page`/`pageSize` via `[Range]`, so bad values return `400` with `fields`. `pageSize` over 100 is capped and the used value is returned. Query/route type errors show "The value is invalid." without echoing the input | 5.1, 5.7 |

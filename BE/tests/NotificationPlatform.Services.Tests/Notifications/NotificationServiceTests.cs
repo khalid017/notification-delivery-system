@@ -14,13 +14,14 @@ public class NotificationServiceTests
     private static readonly DateTimeOffset Now = new(2026, 11, 21, 10, 0, 0, TimeSpan.Zero);
 
     private readonly INotificationDataAccess _notifications = Substitute.For<INotificationDataAccess>();
+    private readonly IDeliveryLogDataAccess _deliveryLogs = Substitute.For<IDeliveryLogDataAccess>();
     private readonly INotificationQueue _queue = Substitute.For<INotificationQueue>();
     private readonly NotificationService _service;
 
     public NotificationServiceTests()
     {
         _service = new NotificationService(
-            _notifications, _queue, new TestTimeProvider(Now), NullLogger<NotificationService>.Instance);
+            _notifications, _deliveryLogs, _queue, new TestTimeProvider(Now), NullLogger<NotificationService>.Instance);
 
         // Inserts set an id, like the real data access.
         _notifications.InsertAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>())
@@ -79,5 +80,47 @@ public class NotificationServiceTests
         Assert.NotNull(notification);
         await _queue.Received(1).EnqueueAsync(
             NotificationId, Arg.Is<CancellationToken>(token => !token.CanBeCanceled));
+    }
+
+    [Fact]
+    public async Task List_CapsPageSizeAt100AndPassesStatus()
+    {
+        var items = new List<Notification> { new() { Id = NotificationId, TenantId = "tenant-1" } };
+        _notifications.ListAsync("tenant-1", NotificationStatus.Failed, 2, 100, Arg.Any<CancellationToken>())
+            .Returns((items, 150L));
+
+        var result = await _service.ListAsync("tenant-1", NotificationStatus.Failed, page: 2, pageSize: 500);
+
+        Assert.Same(items, result.Items);
+        Assert.Equal(2, result.Page);
+        Assert.Equal(100, result.PageSize);
+        Assert.Equal(150, result.Total);
+    }
+
+    [Fact]
+    public async Task GetDetails_ReturnsNotificationWithAttempts()
+    {
+        var notification = new Notification { Id = NotificationId, TenantId = "tenant-1" };
+        var attempts = new List<DeliveryLog> { new() { Attempt = 1 }, new() { Attempt = 2 } };
+        _notifications.GetByIdAsync("tenant-1", NotificationId, Arg.Any<CancellationToken>()).Returns(notification);
+        _deliveryLogs.GetByNotificationAsync(NotificationId, Arg.Any<CancellationToken>()).Returns(attempts);
+
+        var details = await _service.GetDetailsAsync("tenant-1", NotificationId);
+
+        Assert.NotNull(details);
+        Assert.Same(notification, details.Notification);
+        Assert.Same(attempts, details.Attempts);
+    }
+
+    [Fact]
+    public async Task GetDetails_WhenNotFoundForTenant_ReturnsNullWithoutReadingLogs()
+    {
+        // The data access returns null for an unknown id and for another tenant's id alike.
+        _notifications.GetByIdAsync("tenant-2", NotificationId, Arg.Any<CancellationToken>()).Returns((Notification?)null);
+
+        var details = await _service.GetDetailsAsync("tenant-2", NotificationId);
+
+        Assert.Null(details);
+        await _deliveryLogs.DidNotReceiveWithAnyArgs().GetByNotificationAsync(default!, default);
     }
 }

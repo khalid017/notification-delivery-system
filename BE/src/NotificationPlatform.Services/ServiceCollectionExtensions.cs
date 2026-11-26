@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NotificationPlatform.Services.Auth;
+using NotificationPlatform.Services.Dashboard;
 using NotificationPlatform.Services.Delivery;
 using NotificationPlatform.Services.Notifications;
 
@@ -20,6 +21,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ApiKeyService>();
         services.AddScoped<AuthService>();
         services.AddScoped<NotificationService>();
+        services.AddScoped<DashboardService>();
 
         return services;
     }

@@ -50,7 +50,7 @@ Specs: `docs/BE-01-plan.md` (what and order) and `docs/BE-02-details.md` (how). 
 
 ## B4. Dashboard API (the frontend can start after this milestone)
 
-- [ ] **B4.1 Dashboard read endpoints**
+- [x] **B4.1 Dashboard read endpoints**
   `DashboardService` and the Dashboard controller: `stats`, `notifications` list with status filter and paging, and `notifications/{id}` with delivery attempts.
   *Done when:* each endpoint matches the contract in BE-02 section 5, and an unknown or another tenant's id returns 404.
 

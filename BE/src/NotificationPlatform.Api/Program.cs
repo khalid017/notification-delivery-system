@@ -50,7 +50,13 @@ if (string.IsNullOrWhiteSpace(builder.Configuration["Queue:Url"]))
 // B5.1: otherwise register the SQS queue (production; the worker Lambda delivers).
 
 // Controllers. System.Text.Json uses camelCase by default.
-builder.Services.AddControllers()
+builder.Services.AddControllers(options =>
+    {
+        // A query or route value of the wrong type (?page=abc): same message as a JSON type mismatch, and the input isn't echoed.
+        // "NonProperty" covers action parameters, the other one covers properties of a bound object.
+        options.ModelBindingMessageProvider.SetNonPropertyAttemptedValueIsInvalidAccessor(_ => "The value is invalid.");
+        options.ModelBindingMessageProvider.SetAttemptedValueIsInvalidAccessor((_, _) => "The value is invalid.");
+    })
     // Don't echo raw JSON parser messages (they contain internal type names); use a generic message instead.
     .AddJsonOptions(options => options.AllowInputFormatterExceptionMessages = false)
     .ConfigureApiBehaviorOptions(options =>
