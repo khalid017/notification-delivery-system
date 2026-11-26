@@ -13,14 +13,14 @@ The project already exists in this folder (Angular 20, project name `portal`). D
 
 ---
 
-## F1. Scaffold and shell
+## F1. Scaffold and main layout
 
 - [x] **F1.1 Design system and config**
   Design tokens and global classes in `styles.css` (FE-02 section 1), Inter font, page title, `proxy.conf.json` wired into `angular.json`, and the default template removed from `app.html`.
   *Done when:* `npm start` runs and `/api/health` works through the proxy.
 
-- [ ] **F1.2 App shell and routes**
-  `app.config.ts` providers, lazy routes with placeholder pages (FE-02 section 5.7), the shell with sidebar, header and user menu (FE-02 section 2).
+- [x] **F1.2 Main layout and routes**
+  `app.config.ts` providers, lazy routes with placeholder pages (FE-02 section 5.7), the main layout with sidebar, header and user menu (FE-02 section 2).
   *Done when:* navigation between the placeholder pages works, "Notifications" stays highlighted on `/notifications/:id`, and the user menu opens and closes on outside click and Escape.
 
 ## F2. Auth

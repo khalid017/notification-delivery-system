@@ -68,11 +68,11 @@ The UI was designed in Google Stitch (white page, deep navy `#1E3A8A` sidebar an
 | `/login` | Login | guests only | centered card |
 | `/register` | Register | guests only | centered card |
 | `/welcome` | API key reveal (right after registering) | logged in and has a pending key | centered card |
-| `/overview` | Overview | logged in | app shell |
-| `/notifications` | Notifications list | logged in | app shell |
-| `/notifications/:id` | Notification detail | logged in | app shell |
-| `/send-test-email` | Send test email | logged in | app shell |
-| `/api-key` | API key | logged in | app shell |
+| `/overview` | Overview | logged in | main layout |
+| `/notifications` | Notifications list | logged in | main layout |
+| `/notifications/:id` | Notification detail | logged in | main layout |
+| `/send-test-email` | Send test email | logged in | main layout |
+| `/api-key` | API key | logged in | main layout |
 
 The empty path redirects to `/overview`, and unknown paths redirect to `/overview` (which sends logged-out users to `/login`).
 
@@ -102,12 +102,12 @@ FE/                                         (the Angular project root, `portal`)
         │   ├── models/                     TypeScript interfaces matching the API contract
         │   └── clock.service.ts            shared "now" signal for relative times
         ├── layout/
-        │   ├── shell/                      sidebar, header, router outlet
+        │   ├── main-layout/                MainLayout: sidebar, header, router outlet
         │   └── user-menu/                  avatar menu: API key, Log out
-        ├── features/
-        │   ├── auth/                       login, register, welcome (api key reveal)
+        ├── pages/                          one folder per page (its .ts, .html, .css together)
+        │   ├── auth/                       login/, register/, welcome/ (api key reveal)
         │   ├── overview/
-        │   ├── notifications/              notifications-list, notification-detail
+        │   ├── notifications/              notifications-list/, notification-detail/
         │   ├── send-test-email/
         │   └── api-key/
         └── shared/
@@ -121,7 +121,7 @@ FE/                                         (the Angular project root, `portal`)
             └── api-key-reveal/             amber banner, key, copy, "I've saved my key"
 ```
 
-**Naming convention:** components are written the Angular 20 way, without the `.component` suffix (`login.ts`, class `Login`, selector `app-login`, plus `login.html` and `login.css`). Services, guards, interceptors and API classes keep explicit suffixes (`auth.service.ts` and `AuthService`, `auth.guard.ts`, `auth.interceptor.ts`, `dashboard.api.ts` and `DashboardApi`). Use exactly the names in this tree.
+**Naming convention:** components are written the Angular 20 way, without the `.component` suffix (`pages/auth/login/login.ts`, class `Login`, selector `app-login`, plus `login.html` and `login.css` in the same folder). Services, guards, interceptors and API classes keep explicit suffixes (`auth.service.ts` and `AuthService`, `auth.guard.ts`, `auth.interceptor.ts`, `dashboard.api.ts` and `DashboardApi`). Use exactly the names in this tree.
 
 ---
 
@@ -149,7 +149,7 @@ The backend milestones B1 to B4 should be done first, so the frontend can run ag
 
 | Milestone | Build | Done when |
 | --- | --- | --- |
-| **F1** Scaffold and shell | The project already exists from `ng new`: delete the default welcome template in `app.html`, then build on it. Design tokens and global classes in `styles.css`. Inter font. App shell (sidebar, header, user menu). Routes with lazy loading. Dev proxy | `npm start` shows the shell, navigation switches between placeholder pages, and `/api/health` works through the proxy |
+| **F1** Scaffold and main layout | The project already exists from `ng new`: delete the default welcome template in `app.html`, then build on it. Design tokens and global classes in `styles.css`. Inter font. Main layout (sidebar, header, user menu). Routes with lazy loading. Dev proxy | `npm start` shows the main layout, navigation switches between placeholder pages, and `/api/health` works through the proxy |
 | **F2** Auth | `AuthService`, interceptor, guards, JWT util. Login, Register and Welcome screens with validation and error states | You can register (see the key screen), log out, log in, and a logged-out visit to `/overview` redirects to `/login`. An expired or invalid token returns you to login with the "session expired" message |
 | **F3** Overview | `DashboardApi`, stat cards, recent notifications table, polling every 5 seconds, loading, empty and error states | Numbers and rows update on their own within 5 seconds of a status change. Stopping the backend shows the error banner and keeps the last data |
 | **F4** Notifications | List with status chips, pager and Refresh. Detail page with the attempts timeline and polling while the status is not final | Filter and paging work. A failed notification shows 3 attempts with errors. A `queued` notification updates to its final status without reloading |
@@ -161,3 +161,9 @@ The backend milestones B1 to B4 should be done first, so the frontend can run ag
 ## 9. Starter Prompt for Claude Code
 
 > Read `docs/FE-01-plan.md` and `docs/FE-02-details.md`. The repo root is `notification-delivery-system`. The Angular 20 project already exists directly in `FE/` (project name `portal`), so continue in place and do not run `ng new` or touch `BE/`. Replace the default template in `app.html`. Build the frontend exactly as specified, following the milestone order in the plan and the coding rules in section 7. Match the screen specs in the details file, including what is explicitly removed. The API contract is in `BE-02-details.md` section 5. Do not build anything listed as out of scope and do not use experimental Angular APIs. Start with F1 and stop after each milestone so I can verify it.
+
+## 10. Change Log
+
+| Date | Task | Change | Sections |
+| --- | --- | --- | --- |
+| 2026-11-27 | F1.2 | The logged-in frame is `MainLayout` (`layout/main-layout/`), not `Shell`: "shell" clashes with Angular's own App Shell (prerendering), and "home" would read as a page. Pages live in `pages/` (not `features/`), one folder per page so each page's `.ts`/`.html`/`.css` sit together | 5, 6, 8 |

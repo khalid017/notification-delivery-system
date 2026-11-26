@@ -60,7 +60,7 @@ Icons: simple inline SVG line icons, 16px or 20px, `currentColor`. Do not add an
 
 ---
 
-## 2. App Shell
+## 2. Main Layout
 
 Used by `/overview`, `/notifications`, `/notifications/:id`, `/send-test-email` and `/api-key`.
 
@@ -104,7 +104,7 @@ Same layout as Login.
 
 ### 3.3 API key reveal (`/welcome`)
 
-Centered card (no shell), same as the Stitch design.
+Centered card (no main layout), same as the Stitch design.
 - Title "Your API key". Amber warning banner: "Copy this key now. It won't be shown again."
 - A read-only monospace field with the key and a "Copy" button beside it (becomes "Copied" for 2 seconds).
 - A checkbox "I've saved my key" and a primary button "Continue to dashboard", **disabled until the box is checked**.
@@ -224,7 +224,7 @@ These mirror `BE-02-details.md` section 5.1 exactly.
 - State: `token = signal<string | null>(readFromLocalStorage())`, `tenant = signal<Tenant | null>(null)`, `pendingApiKey = signal<string | null>(null)`. Storage key `np_token`. Reads and writes to `localStorage` are wrapped in try/catch.
 - `isLoggedIn()`: true when a token exists and its `exp` claim (decoded by `jwt.util.ts`) is in the future.
 - `login()`, `register()` return observables and, with `tap`, store the token, the tenant and (for register) the pending key.
-- `loadTenant()` calls `GET /api/auth/me` and fills `tenant` (used after a page refresh, by the shell).
+- `loadTenant()` calls `GET /api/auth/me` and fills `tenant` (used after a page refresh, by the main layout).
 - `logout()` clears the token, tenant and pending key, then navigates to `/login`.
 - `expireSession()` does the same and navigates to `/login?expired=1`.
 
@@ -371,18 +371,18 @@ Templates show `.field-error` text with `@if (form.controls.email.touched && for
 
 ```ts
 export const routes: Routes = [
-  { path: 'login', canActivate: [guestGuard], title: 'Log in', loadComponent: () => import('./features/auth/login').then(m => m.Login) },
-  { path: 'register', canActivate: [guestGuard], title: 'Create account', loadComponent: () => import('./features/auth/register').then(m => m.Register) },
-  { path: 'welcome', canActivate: [pendingKeyGuard], title: 'Your API key', loadComponent: () => import('./features/auth/welcome').then(m => m.Welcome) },
+  { path: 'login', canActivate: [guestGuard], title: 'Log in', loadComponent: () => import('./pages/auth/login/login').then(m => m.Login) },
+  { path: 'register', canActivate: [guestGuard], title: 'Create account', loadComponent: () => import('./pages/auth/register/register').then(m => m.Register) },
+  { path: 'welcome', canActivate: [pendingKeyGuard], title: 'Your API key', loadComponent: () => import('./pages/auth/welcome/welcome').then(m => m.Welcome) },
   {
     path: '', canActivate: [authGuard],
-    loadComponent: () => import('./layout/shell/shell').then(m => m.Shell),
+    loadComponent: () => import('./layout/main-layout/main-layout').then(m => m.MainLayout),
     children: [
-      { path: 'overview', title: 'Overview', loadComponent: () => import('./features/overview/overview').then(m => m.Overview) },
-      { path: 'notifications', title: 'Notifications', loadComponent: () => import('./features/notifications/notifications-list').then(m => m.NotificationsList) },
-      { path: 'notifications/:id', title: 'Notification', loadComponent: () => import('./features/notifications/notification-detail').then(m => m.NotificationDetailPage) },
-      { path: 'send-test-email', title: 'Send test email', loadComponent: () => import('./features/send-test-email/send-test-email').then(m => m.SendTestEmail) },
-      { path: 'api-key', title: 'API key', loadComponent: () => import('./features/api-key/api-key').then(m => m.ApiKeyPage) },
+      { path: 'overview', title: 'Overview', loadComponent: () => import('./pages/overview/overview').then(m => m.Overview) },
+      { path: 'notifications', title: 'Notifications', loadComponent: () => import('./pages/notifications/notifications-list/notifications-list').then(m => m.NotificationsList) },
+      { path: 'notifications/:id', title: 'Notification', loadComponent: () => import('./pages/notifications/notification-detail/notification-detail').then(m => m.NotificationDetailPage) },
+      { path: 'send-test-email', title: 'Send test email', loadComponent: () => import('./pages/send-test-email/send-test-email').then(m => m.SendTestEmail) },
+      { path: 'api-key', title: 'API key', loadComponent: () => import('./pages/api-key/api-key').then(m => m.ApiKeyPage) },
       { path: '', pathMatch: 'full', redirectTo: 'overview' },
     ],
   },
@@ -390,7 +390,7 @@ export const routes: Routes = [
 ];
 ```
 
-`app.config.ts` provides `provideRouter(routes, withComponentInputBinding())` and `provideHttpClient(withInterceptors([authInterceptor]))`, in addition to whatever `ng new` generated. The shell calls `loadTenant()` on creation when `tenant()` is empty.
+`app.config.ts` provides `provideRouter(routes, withComponentInputBinding())` and `provideHttpClient(withInterceptors([authInterceptor]))`, in addition to whatever `ng new` generated. The main layout calls `loadTenant()` on creation when `tenant()` is empty.
 
 ---
 
@@ -476,3 +476,11 @@ Done manually in the AWS console, after the backend is deployed (`BE-02-details.
 Because the dashboard and the API share the CloudFront domain, no CORS setup is needed.
 
 **Smoke test:** open the CloudFront URL, check the login page loads, refresh on `/notifications` (the SPA rewrite), register, copy the key, send a test email to a verified address, and watch it reach `delivered` in the dashboard.
+
+## 11. Change Log
+
+| Date | Task | Change | Sections |
+| --- | --- | --- | --- |
+| 2026-11-27 | F1.2 | `MainLayout` (`layout/main-layout/main-layout`) replaces `Shell`; pages move from `features/` to `pages/` with one folder per page. Routes updated to the new import paths | 2, 5.2, 5.7 |
+| 2026-11-27 | F1.2 | Built before auth: routes have no guards yet, the header shows a temporary tenant name and "Log out" only navigates to `/login`. F2.1 adds the guards, the interceptor and `AuthService` (the user menu itself is presentational: `tenantName` input, `logout` output, so it needs no change) | 2, 5.7 |
+| 2026-11-27 | F1.2 | Extra tokens used by the layout: `--shadow-menu`, `--color-sidebar-link` (white 80%), `--color-sidebar-active-bg` (white 14%), `--color-row-hover`, `--color-table-header` | 1.1 |

@@ -1,0 +1,22 @@
+<button
+  #trigger
+  type="button"
+  class="trigger"
+  aria-haspopup="menu"
+  [attr.aria-expanded]="open()"
+  (click)="toggle()"
+>
+  <span class="name">{{ tenantName() }}</span>
+  <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+  <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+</button>
+
+@if (open()) {
+  <div class="menu" role="menu">
+    <a class="item" role="menuitem" routerLink="/api-key" (click)="close()">API key</a>
+    <button type="button" class="item" role="menuitem" (click)="onLogout()">Log out</button>
+  </div>
+}

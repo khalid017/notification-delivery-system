@@ -1,0 +1,76 @@
+:host {
+  display: block;
+  min-height: 100vh;
+}
+
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--sidebar-width);
+  padding: 20px 16px;
+  background: var(--color-brand);
+  color: var(--color-surface);
+}
+
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 24px;
+  margin: 0 8px 28px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  color: var(--color-sidebar-link);
+  text-decoration: none;
+}
+
+.nav a:hover {
+  color: var(--color-surface);
+}
+
+.nav a.active {
+  background: var(--color-sidebar-active-bg);
+  color: var(--color-surface);
+  font-weight: 600;
+}
+
+.nav a:focus-visible {
+  outline-color: var(--color-surface);
+}
+
+.main {
+  margin-left: var(--sidebar-width);
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: var(--header-height);
+  padding: 0 32px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.content {
+  max-width: 1200px;
+  padding: 32px;
+}
