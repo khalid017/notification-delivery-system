@@ -50,7 +50,10 @@
 
 <div class="main">
   <header class="header">
-    <app-user-menu [tenantName]="tenantName()" (logout)="logout()" />
+    <!-- Shown once the tenant is known, so the avatar never flashes empty initials after a refresh. -->
+    @if (tenantName(); as name) {
+      <app-user-menu [tenantName]="name" (logout)="logout()" />
+    }
   </header>
 
   <main class="content">

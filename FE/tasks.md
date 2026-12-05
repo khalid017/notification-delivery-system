@@ -25,7 +25,7 @@ The project already exists in this folder (Angular 20, project name `portal`). D
 
 ## F2. Auth
 
-- [ ] **F2.1 Auth core**
+- [x] **F2.1 Auth core**
   Models, `jwt.util`, `AuthService`, `authInterceptor`, `authGuard`, `guestGuard`, `pendingKeyGuard` (FE-02 section 5.2). Tests listed in FE-02 section 8 for these.
   *Done when:* the tests pass, and a logged-out visit to `/overview` redirects to `/login?returnUrl=...`.
 

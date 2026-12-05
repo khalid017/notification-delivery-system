@@ -1,25 +1,31 @@
 import { Routes } from '@angular/router';
 
+import { authGuard, guestGuard, pendingKeyGuard } from './core/auth/auth.guard';
+
 // Every page is lazy-loaded: each becomes its own chunk, downloaded on first visit.
-// F2.1 adds the guards: guestGuard on login/register, pendingKeyGuard on welcome, authGuard on the layout.
+// The guards run before the chunk is fetched, so a logged-out user never downloads dashboard code.
 export const routes: Routes = [
   {
     path: 'login',
     title: 'Log in',
+    canActivate: [guestGuard],
     loadComponent: () => import('./pages/auth/login/login').then((m) => m.Login),
   },
   {
     path: 'register',
     title: 'Create account',
+    canActivate: [guestGuard],
     loadComponent: () => import('./pages/auth/register/register').then((m) => m.Register),
   },
   {
     path: 'welcome',
     title: 'Your API key',
+    canActivate: [pendingKeyGuard],
     loadComponent: () => import('./pages/auth/welcome/welcome').then((m) => m.Welcome),
   },
   {
     path: '',
+    canActivate: [authGuard],
     loadComponent: () =>
       import('./layout/main-layout/main-layout').then((m) => m.MainLayout),
     children: [

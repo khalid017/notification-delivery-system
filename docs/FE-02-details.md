@@ -216,16 +216,17 @@ export interface Stats { queued: number; processing: number; delivered: number; 
 export interface ApiError { error: string; fields?: Record<string, string[]>; }
 ```
 
-These mirror `BE-02-details.md` section 5.1 exactly.
+These mirror `BE-02-details.md` section 5.1 exactly. They live in `core/models/` split by area: `auth.models.ts` (also `LoginRequest`, `RegisterRequest`, `RegenerateResponse`), `notification.models.ts` (also `SendRequest`, `SendResponse`) and `api-error.ts`.
 
 ### 5.2 Auth
 
 `AuthService` (root service):
 - State: `token = signal<string | null>(readFromLocalStorage())`, `tenant = signal<Tenant | null>(null)`, `pendingApiKey = signal<string | null>(null)`. Storage key `np_token`. Reads and writes to `localStorage` are wrapped in try/catch.
-- `isLoggedIn()`: true when a token exists and its `exp` claim (decoded by `jwt.util.ts`) is in the future.
+- `isLoggedIn()`: true when a token exists and its `exp` claim (decoded by `jwt.util.ts`) is in the future. A method, not a `computed`: the answer changes with the clock even when the token signal doesn't.
 - `login()`, `register()` return observables and, with `tap`, store the token, the tenant and (for register) the pending key.
 - `loadTenant()` calls `GET /api/auth/me` and fills `tenant` (used after a page refresh, by the main layout).
-- `logout()` clears the token, tenant and pending key, then navigates to `/login`.
+- `clearSession()` clears the token (signal and storage), tenant and pending key.
+- `logout()` calls `clearSession()`, then navigates to `/login`.
 - `expireSession()` does the same and navigates to `/login?expired=1`.
 
 ```ts
@@ -254,6 +255,8 @@ export const authGuard: CanActivateFn = (_route, state) => {
     : inject(Router).createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
 };
 ```
+
+`authGuard` refinement (F2.1): when a token is stored but has **expired**, the guard also clears it and adds `expired=1` to the login URL (`/login?returnUrl=…&expired=1`), so the Login page shows the "session expired" banner instead of looking like a plain logout. An invalid but unexpired token reaches the same banner through the API's 401 and the interceptor.
 
 `guestGuard` redirects a logged-in user from `/login` and `/register` to `/overview`. `pendingKeyGuard` allows `/welcome` only when `pendingApiKey()` is set, otherwise redirects to `/overview`.
 
@@ -484,3 +487,4 @@ Because the dashboard and the API share the CloudFront domain, no CORS setup is 
 | 2026-11-27 | F1.2 | `MainLayout` (`layout/main-layout/main-layout`) replaces `Shell`; pages move from `features/` to `pages/` with one folder per page. Routes updated to the new import paths | 2, 5.2, 5.7 |
 | 2026-11-27 | F1.2 | Built before auth: routes have no guards yet, the header shows a temporary tenant name and "Log out" only navigates to `/login`. F2.1 adds the guards, the interceptor and `AuthService` (the user menu itself is presentational: `tenantName` input, `logout` output, so it needs no change) | 2, 5.7 |
 | 2026-11-27 | F1.2 | Extra tokens used by the layout: `--shadow-menu`, `--color-sidebar-link` (white 80%), `--color-sidebar-active-bg` (white 14%), `--color-row-hover`, `--color-table-header` | 1.1 |
+| 2026-11-27 | F2.1 | `authGuard` clears an expired stored token and adds `expired=1`; `AuthService.clearSession()` added; `isLoggedIn()` stays a method (time-dependent); models split into `auth.models.ts`, `notification.models.ts`, `api-error.ts` with request types added. `MainLayout` reads the tenant from `AuthService`, loads it after a refresh, and renders the user menu only once the name is known | 5.1, 5.2 |
