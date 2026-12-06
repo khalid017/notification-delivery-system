@@ -29,7 +29,7 @@ The project already exists in this folder (Angular 20, project name `portal`). D
   Models, `jwt.util`, `AuthService`, `authInterceptor`, `authGuard`, `guestGuard`, `pendingKeyGuard` (FE-02 section 5.2). Tests listed in FE-02 section 8 for these.
   *Done when:* the tests pass, and a logged-out visit to `/overview` redirects to `/login?returnUrl=...`.
 
-- [ ] **F2.2 Login screen**
+- [x] **F2.2 Login screen**
   The Login page with all states: validation, wrong credentials, server error, expired session banner, returnUrl handling (FE-02 section 3.1).
   *Done when:* you can log in against the real API, and an expired or invalid token returns you to login with the "session expired" message.
 
@@ -40,7 +40,7 @@ The project already exists in this folder (Angular 20, project name `portal`). D
 ## F3. Overview
 
 - [ ] **F3.1 Shared display components**
-  `status-badge`, `stat-card`, `time-ago` with `Clock`, `pager`, `banner` and `copy-button` (FE-02 section 4). Tests for `status-badge` and `pager`.
+  `status-badge`, `stat-card`, `time-ago` with `Clock`, `pager` and `copy-button` (FE-02 section 4). `banner` already exists (built in F2.2). Tests for `status-badge` and `pager`.
   *Done when:* the tests pass and the components render correctly for every status.
 
 - [ ] **F3.2 Overview page**

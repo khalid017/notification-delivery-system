@@ -1,0 +1,68 @@
+<section class="card auth-card">
+  <h1>Log in</h1>
+
+  @if (expired()) {
+    <app-banner kind="warning">Your session expired. Please log in again.</app-banner>
+  }
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="field">
+      <label class="field-label" for="email">Email</label>
+      <input
+        id="email"
+        type="email"
+        formControlName="email"
+        autocomplete="email"
+        [attr.aria-invalid]="showError('email')"
+        [attr.aria-describedby]="showError('email') ? 'email-error' : null"
+      />
+      @if (showError('email')) {
+        <p class="field-error" id="email-error">
+          @if (form.controls.email.hasError('required')) {
+            Enter your email.
+          } @else {
+            Enter a valid email address.
+          }
+        </p>
+      }
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="password">Password</label>
+      <input
+        id="password"
+        type="password"
+        formControlName="password"
+        autocomplete="current-password"
+        [class.is-invalid]="invalidCredentials()"
+        [attr.aria-invalid]="showError('password') || invalidCredentials()"
+        [attr.aria-describedby]="
+          showError('password') ? 'password-error' : invalidCredentials() ? 'credentials-error' : null
+        "
+      />
+      @if (showError('password')) {
+        <p class="field-error" id="password-error">Enter your password.</p>
+      } @else if (invalidCredentials()) {
+        <p class="field-error with-icon" id="credentials-error">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 8v4" />
+            <path d="M12 16h.01" />
+          </svg>
+          Incorrect email or password.
+        </p>
+      }
+    </div>
+
+    @if (serverError()) {
+      <app-banner kind="danger">Couldn't reach the server. Try again.</app-banner>
+    }
+
+    <button type="submit" class="btn btn-primary full-width" [disabled]="submitting()">
+      {{ submitting() ? 'Logging in…' : 'Log in' }}
+    </button>
+  </form>
+
+  <p class="switch muted">New here? <a class="link" routerLink="/register">Create an account</a></p>
+</section>
