@@ -39,7 +39,7 @@ The project already exists in this folder (Angular 20, project name `portal`). D
 
 ## F3. Overview
 
-- [ ] **F3.1 Shared display components**
+- [x] **F3.1 Shared display components**
   `status-badge`, `stat-card`, `time-ago` with `Clock`, and `pager` (FE-02 section 4). `banner` and `copy-button` already exist (built in F2.2 and F2.3). Tests for `status-badge` and `pager`.
   *Done when:* the tests pass and the components render correctly for every status.
 
