@@ -1,0 +1,37 @@
+:host {
+  display: block;
+  width: 100%;
+  max-width: 400px;
+}
+
+.label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.password-row {
+  position: relative;
+}
+
+.password-row input {
+  padding-right: 44px;
+}
+
+.eye {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: inline-flex;
+  padding: 6px;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  color: var(--color-muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.eye:hover {
+  color: var(--color-text);
+}

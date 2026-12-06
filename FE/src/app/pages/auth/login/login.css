@@ -3,30 +3,3 @@
   width: 100%;
   max-width: 400px;
 }
-
-.auth-card {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.with-icon {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.full-width {
-  width: 100%;
-  height: 40px;
-}
-
-.switch {
-  text-align: center;
-}

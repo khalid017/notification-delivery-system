@@ -59,7 +59,7 @@
       <app-banner kind="danger">Couldn't reach the server. Try again.</app-banner>
     }
 
-    <button type="submit" class="btn btn-primary full-width" [disabled]="submitting()">
+    <button type="submit" class="btn btn-primary submit" [disabled]="submitting()">
       {{ submitting() ? 'Logging in…' : 'Log in' }}
     </button>
   </form>

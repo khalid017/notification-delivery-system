@@ -99,9 +99,11 @@ FE/                                         (the Angular project root, `portal`)
         │   ├── api/
         │   │   ├── dashboard.api.ts        stats, list, detail, test-email
         │   │   └── tenant.api.ts           regenerate key
+        │   ├── forms/                      apply-field-errors.ts: API 400 fields → form controls
         │   ├── models/                     TypeScript interfaces matching the API contract
         │   └── clock.service.ts            shared "now" signal for relative times
         ├── layout/
+        │   ├── auth-layout/                AuthLayout: wordmark + centred card for login, register, welcome
         │   ├── main-layout/                MainLayout: sidebar, header, router outlet
         │   └── user-menu/                  avatar menu: API key, Log out
         ├── pages/                          one folder per page (its .ts, .html, .css together)
@@ -167,3 +169,5 @@ The backend milestones B1 to B4 should be done first, so the frontend can run ag
 | Date | Task | Change | Sections |
 | --- | --- | --- | --- |
 | 2026-11-27 | F1.2 | The logged-in frame is `MainLayout` (`layout/main-layout/`), not `Shell`: "shell" clashes with Angular's own App Shell (prerendering), and "home" would read as a page. Pages live in `pages/` (not `features/`), one folder per page so each page's `.ts`/`.html`/`.css` sit together | 5, 6, 8 |
+| 2026-12-07 | F2.2 | `layout/auth-layout/` added: the parent route around Login, Register and Welcome | 6 |
+| 2026-12-07 | F2.3 | `core/forms/` added (`apply-field-errors.ts`). Exception to rule 3: form error helpers are template method calls, because reactive-form state is not signal-based in Angular 20 | 6, 7 |

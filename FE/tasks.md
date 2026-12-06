@@ -33,14 +33,14 @@ The project already exists in this folder (Angular 20, project name `portal`). D
   The Login page with all states: validation, wrong credentials, server error, expired session banner, returnUrl handling (FE-02 section 3.1).
   *Done when:* you can log in against the real API, and an expired or invalid token returns you to login with the "session expired" message.
 
-- [ ] **F2.3 Register and API key reveal**
+- [x] **F2.3 Register and API key reveal**
   The shared `api-key-reveal` component, the Register page with server error mapping, and the Welcome page (FE-02 sections 3.2 and 3.3). Test for `api-key-reveal`.
   *Done when:* you can register, see the key screen with Continue disabled until the box is ticked, land on `/overview`, log out and log back in. A refresh on `/welcome` redirects to `/overview`.
 
 ## F3. Overview
 
 - [ ] **F3.1 Shared display components**
-  `status-badge`, `stat-card`, `time-ago` with `Clock`, `pager` and `copy-button` (FE-02 section 4). `banner` already exists (built in F2.2). Tests for `status-badge` and `pager`.
+  `status-badge`, `stat-card`, `time-ago` with `Clock`, and `pager` (FE-02 section 4). `banner` and `copy-button` already exist (built in F2.2 and F2.3). Tests for `status-badge` and `pager`.
   *Done when:* the tests pass and the components render correctly for every status.
 
 - [ ] **F3.2 Overview page**

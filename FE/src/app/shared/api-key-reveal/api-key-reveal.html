@@ -1,0 +1,27 @@
+<app-banner kind="warning">Copy this key now. It won't be shown again.</app-banner>
+
+<div class="field">
+  <label class="field-label" for="api-key">API key</label>
+  <div class="key-row">
+    <input
+      #keyInput
+      id="api-key"
+      class="mono"
+      type="text"
+      readonly
+      spellcheck="false"
+      [value]="apiKey()"
+      (focus)="keyInput.select()"
+    />
+    <app-copy-button [text]="apiKey()" />
+  </div>
+</div>
+
+<label class="confirm">
+  <input #savedBox type="checkbox" [checked]="saved()" (change)="saved.set(savedBox.checked)" />
+  I've saved my key
+</label>
+
+<button type="button" class="btn btn-primary action" [disabled]="!saved()" (click)="done.emit()">
+  {{ actionLabel() }}
+</button>

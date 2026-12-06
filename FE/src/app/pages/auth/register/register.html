@@ -1,0 +1,90 @@
+<section class="card auth-card">
+  <h1>Create your account</h1>
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="field">
+      <label class="field-label" for="name">Business name</label>
+      <input
+        id="name"
+        type="text"
+        formControlName="name"
+        placeholder="Acme Corp"
+        autocomplete="organization"
+        [attr.aria-invalid]="showError('name')"
+        [attr.aria-describedby]="showError('name') ? 'name-error' : null"
+      />
+      @if (showError('name')) {
+        <p class="field-error" id="name-error">{{ errorMessage('name') }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="email">Email</label>
+      <input
+        id="email"
+        type="email"
+        formControlName="email"
+        placeholder="name@company.com"
+        autocomplete="email"
+        [attr.aria-invalid]="showError('email')"
+        [attr.aria-describedby]="showError('email') ? 'email-error' : null"
+      />
+      @if (showError('email')) {
+        <p class="field-error" id="email-error">{{ errorMessage('email') }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <div class="label-row">
+        <label class="field-label" for="password">Password</label>
+        <span class="field-hint" id="password-hint">Min. 8 chars</span>
+      </div>
+      <div class="password-row">
+        <input
+          id="password"
+          [type]="showPassword() ? 'text' : 'password'"
+          formControlName="password"
+          autocomplete="new-password"
+          [attr.aria-invalid]="showError('password')"
+          [attr.aria-describedby]="showError('password') ? 'password-error password-hint' : 'password-hint'"
+        />
+        <button
+          type="button"
+          class="eye"
+          [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+          [attr.aria-pressed]="showPassword()"
+          (click)="showPassword.set(!showPassword())"
+        >
+          @if (showPassword()) {
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10.7 5.1A10.7 10.7 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7" />
+              <path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6" />
+              <path d="M9.9 9.9a3 3 0 1 0 4.2 4.2" />
+              <path d="m2 2 20 20" />
+            </svg>
+          } @else {
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          }
+        </button>
+      </div>
+      @if (showError('password')) {
+        <p class="field-error" id="password-error">{{ errorMessage('password') }}</p>
+      }
+    </div>
+
+    @if (generalError(); as message) {
+      <app-banner kind="danger">{{ message }}</app-banner>
+    }
+
+    <button type="submit" class="btn btn-primary submit" [disabled]="submitting()">
+      {{ submitting() ? 'Creating account…' : 'Create account' }}
+    </button>
+  </form>
+
+  <p class="switch muted">Already have an account? <a class="link" routerLink="/login">Log in</a></p>
+</section>

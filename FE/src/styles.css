@@ -291,3 +291,33 @@ select {
 .muted {
   color: var(--color-muted);
 }
+
+/* ---------- Auth pages (login, register, welcome) ---------- */
+.auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 400px;
+}
+
+.auth-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auth-card .submit {
+  width: 100%;
+  height: 40px;
+}
+
+.auth-card .switch {
+  text-align: center;
+}
+
+.field-error.with-icon {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

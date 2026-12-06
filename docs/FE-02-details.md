@@ -90,15 +90,16 @@ Centered card, 400px wide, on `--color-bg`. Above the card: the wordmark with th
 - **Network or server error:** a danger box above the button: "Couldn't reach the server. Try again."
 - **Session expired:** when the URL has `?expired=1`, show an amber banner at the top of the card: "Your session expired. Please log in again."
 - While submitting: button reads "Logging in…" and is disabled.
-- After success, navigate to `returnUrl` from the query string if present and safe (starts with `/`), otherwise `/overview`.
+- After success, navigate to `returnUrl` from the query string if present and safe (starts with `/` but not `//` or `/\`, which browsers treat as another host: an open redirect), otherwise `/overview`. `expired` and `returnUrl` reach the component as signal inputs through `withComponentInputBinding()`.
+- Editing either field clears the "Incorrect email or password." message. The form uses `novalidate` so the browser's own validation popups don't compete with ours.
 - **Removed from the Stitch draft:** the "Forgot password?" link and the "All core dispatch systems operational" footer.
 
 ### 3.2 Register (`/register`)
 
 Same layout as Login.
 - Card title "Create your account". Fields: **Business name** (placeholder "Acme Corp"), **Email** (placeholder "name@company.com"), **Password** (hint "Min. 8 chars" on the right of the label, and an eye icon button to show or hide the password). Full-width primary button "Create account". Below: "Already have an account? Log in".
-- Validation: name required (max 100), email required and valid, password at least 8 characters.
-- Server errors: `409` shows "An account with this email already exists." under the email field. A `400` with `fields` maps each message onto the matching field. Anything else shows the generic danger box.
+- Validation: name required (max 100), email required and valid (max 254), password at least 8 characters (max 100). The limits mirror the API's (BE-02 section 5.7), so most mistakes never cost a round trip. A name of only spaces passes the client check and comes back as a `400` on `name`.
+- Server errors: `409` shows "An account with this email already exists." under the email field. A `400` with `fields` maps each message onto the matching field (`core/forms/apply-field-errors.ts`: `setErrors({ server: message })` + touched; messages matching no field go to the danger box). Anything else shows the generic danger box. Editing a field clears its server error (the validators re-run and replace it).
 - On success: store the token, keep the returned API key in `AuthService.pendingApiKey`, and navigate to `/welcome`.
 - **Removed from the Stitch draft:** the "Start delivering mission-critical notifications in minutes." tagline and the "256-bit TLS encrypted • SOC 2 Certified" footer. Do not claim certifications.
 
@@ -178,8 +179,8 @@ All are standalone, `OnPush`, and use signal inputs and outputs.
 | `stat-card` | `label = input.required<string>()`, `value = input.required<number>()`, `status = input.required<NotificationStatus>()` | Formats the number with `number` pipe. Shows the coloured dot |
 | `pager` | `page = input.required<number>()`, `pageSize = input.required<number>()`, `total = input.required<number>()`, `pageChange = output<number>()` | Computes the "1–10 of 248" text with `computed()` |
 | `time-ago` | `value = input.required<string>()` | Renders the relative time and sets the exact UTC time as the `title`. Uses `Clock.now` so it updates every 30 seconds without reloading data |
-| `copy-button` | `text = input.required<string>()` | Calls `navigator.clipboard.writeText`. Shows "Copied" for 2 seconds using a signal |
-| `banner` | `kind = input<'success' \| 'warning' \| 'danger'>('success')`, `dismissible = input(false)`, `dismissed = output<void>()` | Content projected with `<ng-content>` |
+| `copy-button` | `text = input.required<string>()` | Calls `navigator.clipboard.writeText`. Shows "Copied" for 2 seconds using a signal. Built early, in F2.3 (`api-key-reveal` needs it). If the clipboard is refused it stays "Copy"; the key field selects all on focus, so the user can copy by hand |
+| `banner` | `kind = input<'success' \| 'warning' \| 'danger'>('success')`, `dismissible = input(false)`, `dismissed = output<void>()` | Built early, in F2.2 (Login needs it). The kind is a host class; `role="alert"` for warning/danger, `role="status"` for success. Content projected with `<ng-content>` |
 | `confirm-dialog` | `title`, `message`, `confirmLabel` (inputs), `confirmed = output<void>()`, `cancelled = output<void>()`, and an `open()` method | Wraps the native `<dialog>` element and calls `showModal()` through `viewChild.required<ElementRef<HTMLDialogElement>>('dlg')`. Escape and Cancel close it |
 | `api-key-reveal` | `apiKey = input.required<string>()`, `actionLabel = input('Done')`, `done = output<void>()` | Amber banner, key and copy button, checkbox and the action button, disabled until the box is checked. Used on `/welcome` and after regenerating |
 
@@ -374,9 +375,15 @@ Templates show `.field-error` text with `@if (form.controls.email.touched && for
 
 ```ts
 export const routes: Routes = [
-  { path: 'login', canActivate: [guestGuard], title: 'Log in', loadComponent: () => import('./pages/auth/login/login').then(m => m.Login) },
-  { path: 'register', canActivate: [guestGuard], title: 'Create account', loadComponent: () => import('./pages/auth/register/register').then(m => m.Register) },
-  { path: 'welcome', canActivate: [pendingKeyGuard], title: 'Your API key', loadComponent: () => import('./pages/auth/welcome/welcome').then(m => m.Welcome) },
+  {
+    // AuthLayout: the wordmark above a centred card. Tried first; URLs matching none of its children fall through.
+    path: '', loadComponent: () => import('./layout/auth-layout/auth-layout').then(m => m.AuthLayout),
+    children: [
+      { path: 'login', canActivate: [guestGuard], title: 'Log in', loadComponent: () => import('./pages/auth/login/login').then(m => m.Login) },
+      { path: 'register', canActivate: [guestGuard], title: 'Create account', loadComponent: () => import('./pages/auth/register/register').then(m => m.Register) },
+      { path: 'welcome', canActivate: [pendingKeyGuard], title: 'Your API key', loadComponent: () => import('./pages/auth/welcome/welcome').then(m => m.Welcome) },
+    ],
+  },
   {
     path: '', canActivate: [authGuard],
     loadComponent: () => import('./layout/main-layout/main-layout').then(m => m.MainLayout),
@@ -488,3 +495,5 @@ Because the dashboard and the API share the CloudFront domain, no CORS setup is 
 | 2026-11-27 | F1.2 | Built before auth: routes have no guards yet, the header shows a temporary tenant name and "Log out" only navigates to `/login`. F2.1 adds the guards, the interceptor and `AuthService` (the user menu itself is presentational: `tenantName` input, `logout` output, so it needs no change) | 2, 5.7 |
 | 2026-11-27 | F1.2 | Extra tokens used by the layout: `--shadow-menu`, `--color-sidebar-link` (white 80%), `--color-sidebar-active-bg` (white 14%), `--color-row-hover`, `--color-table-header` | 1.1 |
 | 2026-11-27 | F2.1 | `authGuard` clears an expired stored token and adds `expired=1`; `AuthService.clearSession()` added; `isLoggedIn()` stays a method (time-dependent); models split into `auth.models.ts`, `notification.models.ts`, `api-error.ts` with request types added. `MainLayout` reads the tenant from `AuthService`, loads it after a refresh, and renders the user menu only once the name is known | 5.1, 5.2 |
+| 2026-12-07 | F2.2 | `AuthLayout` (`layout/auth-layout/`) is a parent route for Login, Register and Welcome (wordmark + centred card), mirroring `MainLayout`. `banner` built in F2.2 instead of F3.1. Safe `returnUrl` also rejects `//` and `/\` (protocol-relative open redirect) | 3.1, 4, 5.7 |
+| 2026-12-07 | F2.3 | `copy-button` built in F2.3. `core/forms/apply-field-errors.ts` maps API `400` `fields` onto form controls (reused by Send test email). Register limits mirror the API (email ≤ 254, password ≤ 100). Auth page card styles are global classes (`.auth-card`, `.submit`, `.switch`). Form error helpers (`showError()`, `errorMessage()`) are template method calls: Angular 20 reactive-form state is not signal-based, so a `computed()` would not update | 3.2, 4, 5.5 |
