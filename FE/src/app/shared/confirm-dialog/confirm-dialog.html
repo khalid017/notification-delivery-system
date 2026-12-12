@@ -1,0 +1,8 @@
+<dialog #dlg [attr.aria-labelledby]="titleId" [attr.aria-describedby]="messageId" (cancel)="onEscape()">
+  <h2 [id]="titleId">{{ title() }}</h2>
+  <p class="muted" [id]="messageId">{{ message() }}</p>
+  <div class="actions">
+    <button type="button" class="btn btn-secondary" (click)="cancel()">Cancel</button>
+    <button type="button" class="btn btn-primary confirm" (click)="confirm()">{{ confirmLabel() }}</button>
+  </div>
+</dialog>

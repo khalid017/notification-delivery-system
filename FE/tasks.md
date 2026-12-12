@@ -63,7 +63,7 @@ The project already exists in this folder (Angular 20, project name `portal`). D
   Typed form, validation, success banner, and 400 and 503 handling (FE-02 section 3.7).
   *Done when:* sending queues an email, shows the banner linking to Notifications, and resets the form.
 
-- [ ] **F5.2 API key page**
+- [x] **F5.2 API key page**
   `TenantService`, `confirm-dialog` on the native `<dialog>`, the regenerate flow using `api-key-reveal`, masked key and quick start snippet (FE-02 sections 3.8 and 4).
   *Done when:* regenerating shows the new key once, the masked prefix updates after "Done", and the old key no longer works against the API.
 

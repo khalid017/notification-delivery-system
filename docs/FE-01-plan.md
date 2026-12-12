@@ -82,7 +82,7 @@ The empty path redirects to `/overview`, and unknown paths redirect to `/overvie
 
 ```
 FE/                                         (the Angular project root, `portal`)
-├── proxy.conf.json                         /api → http://localhost:5080
+├── proxy.conf.json                         /api/ → http://localhost:5080 (trailing slash: not /api-key)
 ├── angular.json, package.json, tsconfig*.json
 └── src/
     ├── index.html, main.ts, styles.css     styles.css holds the design tokens and global classes
@@ -178,3 +178,4 @@ The backend milestones B1 to B4 should be done first, so the frontend can run ag
 | 2026-12-13 | F4.1 | The Notifications list keeps its filter and page in the URL (user decision); see FE-02 Change Log | 5 |
 | 2026-12-13 | F4.2 | Notification detail page built; detail polling hardened (see FE-02 Change Log). Milestone F4 complete | 8 |
 | 2026-12-13 | F5.1 | `core/forms/field-error-message.ts` added (shared form error text) | 6 |
+| 2026-12-13 | F5.2 | API key page done (milestone F5 complete). Dev proxy now matches `/api/` instead of `/api`, so the `/api-key` route is not sent to the backend | 6, 8 |

@@ -1,0 +1,57 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 720px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.masked {
+  padding: 10px 12px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  letter-spacing: 0.04em;
+  user-select: all;
+}
+
+.masked-skeleton {
+  height: 40px;
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.note svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.snippet {
+  position: relative;
+}
+
+pre {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto;
+  background: var(--color-text);
+  border-radius: var(--radius-control);
+  color: var(--color-surface);
+  line-height: 1.6;
+}
+
+.snippet-copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}

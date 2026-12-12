@@ -1,0 +1,56 @@
+<h1>API key</h1>
+
+@if (failed()) {
+  <app-banner kind="danger">Couldn't regenerate the key. Try again.</app-banner>
+}
+
+@if (newKey(); as key) {
+  <section class="card">
+    <h2>Your new API key</h2>
+    <app-api-key-reveal [apiKey]="key" actionLabel="Done" (done)="done()" />
+  </section>
+} @else {
+  <section class="card active-key">
+    <h2>Active API key</h2>
+    <p class="muted">Use this key in the X-API-Key header when calling the API.</p>
+
+    @if (maskedKey(); as masked) {
+      <!-- No copy or eye button: the full key is not known here, only its prefix. -->
+      <div class="masked mono" aria-label="API key (masked)">{{ masked }}</div>
+    } @else {
+      <span class="skeleton masked-skeleton" aria-hidden="true"></span>
+    }
+
+    <p class="note muted">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 16v-4" />
+        <path d="M12 8h.01" />
+      </svg>
+      The full key is only shown once. Keep it secret and never commit it to a public repository.
+    </p>
+
+    <div>
+      <button type="button" class="btn btn-secondary" [disabled]="regenerating()" (click)="askToRegenerate()">
+        {{ regenerating() ? 'Regenerating…' : 'Regenerate key' }}
+      </button>
+    </div>
+  </section>
+}
+
+<section class="card">
+  <h2>Quick start</h2>
+  <p class="muted">Send your first email with curl.</p>
+  <div class="snippet">
+    <pre class="mono"><code>{{ quickStart }}</code></pre>
+    <app-copy-button class="snippet-copy" [text]="quickStart" />
+  </div>
+</section>
+
+<app-confirm-dialog
+  [title]="'Regenerate API key?'"
+  [message]="'The current key will stop working immediately. Any app using it will need the new key.'"
+  confirmLabel="Regenerate"
+  (confirmed)="regenerate()"
+/>
