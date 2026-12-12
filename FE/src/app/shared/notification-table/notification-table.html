@@ -1,0 +1,34 @@
+<table class="table">
+  <thead>
+    <tr>
+      <th scope="col">Recipient</th>
+      <th scope="col">Subject</th>
+      <th scope="col">Status</th>
+      <th scope="col">Attempts</th>
+      <th scope="col">Created</th>
+    </tr>
+  </thead>
+  <tbody>
+    @if (items(); as rows) {
+      @for (item of rows; track item.id) {
+        <tr class="clickable" (click)="openRow($event, item.id)">
+          <td class="recipient"><a class="row-link" [routerLink]="['/notifications', item.id]">{{ item.to }}</a></td>
+          <td class="subject" [title]="item.subject">{{ item.subject }}</td>
+          <td><app-status-badge [status]="item.status" /></td>
+          <td>{{ item.attempts }}</td>
+          <td class="muted"><app-time-ago [value]="item.createdAt" /></td>
+        </tr>
+      }
+    } @else {
+      @for (row of skeletons(); track row) {
+        <tr aria-hidden="true">
+          <td><span class="skeleton sk-recipient"></span></td>
+          <td><span class="skeleton sk-subject"></span></td>
+          <td><span class="skeleton sk-badge"></span></td>
+          <td><span class="skeleton sk-number"></span></td>
+          <td><span class="skeleton sk-time"></span></td>
+        </tr>
+      }
+    }
+  </tbody>
+</table>

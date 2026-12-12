@@ -1,0 +1,44 @@
+<header class="page-header">
+  <h1>Overview</h1>
+  <p class="muted">Updates every 5 seconds</p>
+</header>
+
+@if (refreshFailed()) {
+  <app-banner kind="danger">Couldn't refresh. Retrying…</app-banner>
+}
+
+<section class="stats" aria-label="Notification counts">
+  @if (stats(); as counts) {
+    <app-stat-card label="Queued" status="queued" [value]="counts.queued" />
+    <app-stat-card label="Processing" status="processing" [value]="counts.processing" />
+    <app-stat-card label="Delivered" status="delivered" [value]="counts.delivered" />
+    <app-stat-card label="Failed" status="failed" [value]="counts.failed" />
+  } @else {
+    @for (card of [1, 2, 3, 4]; track card) {
+      <div class="card skeleton-card" aria-hidden="true">
+        <span class="skeleton sk-label"></span>
+        <span class="skeleton sk-value"></span>
+      </div>
+    }
+  }
+</section>
+
+<section class="card recent">
+  <div class="recent-header">
+    <h2>Recent notifications</h2>
+    <a class="link" routerLink="/notifications">View all</a>
+  </div>
+
+  @if (recent(); as items) {
+    @if (items.length === 0) {
+      <div class="empty">
+        <p class="empty-title">No notifications yet</p>
+        <p class="muted">Send one from Send test email, or call the API with your key.</p>
+      </div>
+    } @else {
+      <app-notification-table [items]="items" />
+    }
+  } @else {
+    <app-notification-table [items]="null" [skeletonRows]="5" />
+  }
+</section>

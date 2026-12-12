@@ -43,8 +43,8 @@ The project already exists in this folder (Angular 20, project name `portal`). D
   `status-badge`, `stat-card`, `time-ago` with `Clock`, and `pager` (FE-02 section 4). `banner` and `copy-button` already exist (built in F2.2 and F2.3). Tests for `status-badge` and `pager`.
   *Done when:* the tests pass and the components render correctly for every status.
 
-- [ ] **F3.2 Overview page**
-  `DashboardApi` and the Overview page: stat cards, recent notifications table, 5 second polling, skeleton, empty and error states (FE-02 sections 3.4 and 5.3).
+- [x] **F3.2 Overview page**
+  `DashboardService` and the Overview page: stat cards, recent notifications table, 5 second polling, skeleton, empty and error states (FE-02 sections 3.4 and 5.3).
   *Done when:* numbers and rows update on their own within 5 seconds of a status change, and stopping the backend shows the error banner and keeps the last data.
 
 ## F4. Notifications
@@ -64,7 +64,7 @@ The project already exists in this folder (Angular 20, project name `portal`). D
   *Done when:* sending queues an email, shows the banner linking to Notifications, and resets the form.
 
 - [ ] **F5.2 API key page**
-  `TenantApi`, `confirm-dialog` on the native `<dialog>`, the regenerate flow using `api-key-reveal`, masked key and quick start snippet (FE-02 sections 3.8 and 4).
+  `TenantService`, `confirm-dialog` on the native `<dialog>`, the regenerate flow using `api-key-reveal`, masked key and quick start snippet (FE-02 sections 3.8 and 4).
   *Done when:* regenerating shows the new key once, the masked prefix updates after "Done", and the old key no longer works against the API.
 
 ## F6. Deploy (manual, AWS console)

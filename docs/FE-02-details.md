@@ -182,6 +182,7 @@ All are standalone, `OnPush`, and use signal inputs and outputs.
 | `copy-button` | `text = input.required<string>()` | Calls `navigator.clipboard.writeText`. Shows "Copied" for 2 seconds using a signal. Built early, in F2.3 (`api-key-reveal` needs it). If the clipboard is refused it stays "Copy"; the key field selects all on focus, so the user can copy by hand |
 | `banner` | `kind = input<'success' \| 'warning' \| 'danger'>('success')`, `dismissible = input(false)`, `dismissed = output<void>()` | Built early, in F2.2 (Login needs it). The kind is a host class; `role="alert"` for warning/danger, `role="status"` for success. Content projected with `<ng-content>` |
 | `confirm-dialog` | `title`, `message`, `confirmLabel` (inputs), `confirmed = output<void>()`, `cancelled = output<void>()`, and an `open()` method | Wraps the native `<dialog>` element and calls `showModal()` through `viewChild.required<ElementRef<HTMLDialogElement>>('dlg')`. Escape and Cancel close it |
+| `notification-table` | `items = input.required<NotificationItem[] \| null>()`, `skeletonRows = input(5)` | The table shared by the Overview and the Notifications list (Recipient, Subject, Status, Attempts, Created). `null` renders skeleton rows. A click anywhere on a row opens the detail; the recipient cell is a real `<a routerLink>` for keyboard and screen-reader users. Recipient and subject truncate with an ellipsis. Empty states stay with the page |
 | `api-key-reveal` | `apiKey = input.required<string>()`, `actionLabel = input('Done')`, `done = output<void>()` | Amber banner, key and copy button, checkbox and the action button, disabled until the box is checked. Used on `/welcome` and after regenerating |
 
 `Clock` (`core/clock.service.ts`): a root service that exposes `now = toSignal(timer(0, 30_000).pipe(map(() => Date.now())), { initialValue: Date.now() })`.
@@ -267,7 +268,7 @@ export const authGuard: CanActivateFn = (_route, state) => {
 
 ```ts
 export class Overview {
-  private readonly api = inject(DashboardApi);
+  private readonly dashboard = inject(DashboardService);
 
   readonly stats = signal<Stats | null>(null);
   readonly recent = signal<NotificationItem[] | null>(null);
@@ -298,7 +299,7 @@ List: the filter and page are signals; a `computed` query drives the request.
 
 ```ts
 export class NotificationsList {
-  private readonly api = inject(DashboardApi);
+  private readonly dashboard = inject(DashboardService);
 
   readonly status = signal<NotificationStatus | undefined>(undefined);   // undefined means "All"
   readonly page = signal(1);
@@ -329,7 +330,7 @@ Detail: the route param is a signal input and polling stops when the status is f
 ```ts
 export class NotificationDetailPage {
   readonly id = input.required<string>();          // bound from :id by withComponentInputBinding()
-  private readonly api = inject(DashboardApi);
+  private readonly dashboard = inject(DashboardService);
 
   readonly notification = signal<NotificationDetail | null>(null);
   readonly notFound = signal(false);
@@ -371,7 +372,7 @@ Templates show `.field-error` text with `@if (form.controls.email.touched && for
 
 ### 5.6 API services
 
-`DashboardApi` (`core/api/dashboard.api.ts`): `stats()`, `list(status, page, pageSize)`, `detail(id)`, `sendTestEmail(body)`. `TenantApi` (`tenant.api.ts`): `regenerateKey()`. Both use `inject(HttpClient)` and relative URLs such as `/api/dashboard/stats`. A `status` of `undefined` is omitted from the query string. They return typed observables and contain no UI logic.
+API calls live in services in `core/services/` (no `api/` folder): `DashboardService` (`dashboard.service.ts`): `stats()`, `list(status, page, pageSize)`, `detail(id)` (id URL-encoded), `sendTestEmail(body)`. `TenantService` (`tenant.service.ts`): `regenerateKey()`. `AuthService` stays in `core/auth/` with its guard and interceptor. All use `inject(HttpClient)` and relative URLs such as `/api/dashboard/stats`. A `status` of `undefined` is omitted from the query string (built with `HttpParams`). They return typed observables and contain no UI logic.
 
 ### 5.7 Routes
 
@@ -417,7 +418,7 @@ export const routes: Routes = [
 | `503` on send | Red banner "Couldn't queue the email. Try again." |
 | Network failure or `5xx` | Danger box with the generic message. List and detail pages offer "Retry" |
 | Empty data | A short title and one hint line, never a blank card |
-| First load | Skeleton placeholders (grey rounded blocks with a subtle pulse) |
+| First load | Skeleton placeholders (grey rounded blocks with a subtle pulse): the global `.skeleton` class, with no animation under `prefers-reduced-motion` |
 
 Show human messages only. Never show raw error JSON or status codes to the user.
 
@@ -500,3 +501,4 @@ Because the dashboard and the API share the CloudFront domain, no CORS setup is 
 | 2026-12-07 | F2.2 | `AuthLayout` (`layout/auth-layout/`) is a parent route for Login, Register and Welcome (wordmark + centred card), mirroring `MainLayout`. `banner` built in F2.2 instead of F3.1. Safe `returnUrl` also rejects `//` and `/\` (protocol-relative open redirect) | 3.1, 4, 5.7 |
 | 2026-12-07 | F2.3 | `copy-button` built in F2.3. `core/forms/apply-field-errors.ts` maps API `400` `fields` onto form controls (reused by Send test email). Register limits mirror the API (email ≤ 254, password ≤ 100). Auth page card styles are global classes (`.auth-card`, `.submit`, `.switch`). Form error helpers (`showError()`, `errorMessage()`) are template method calls: Angular 20 reactive-form state is not signal-based, so a `computed()` would not update | 3.2, 4, 5.5 |
 | 2026-12-07 | F3.1 | `status-badge` gains `size` (`large` for the detail page). Time formatting in pure functions (`core/time/format-time.ts`), with the relative-time rules written down. `pager` shows "0 of 0" for an empty list and wraps its controls in `<nav aria-label="Pagination">` | 4 |
+| 2026-12-13 | F3.2 | API calls live in services: `core/services/dashboard.service.ts` (`DashboardService`) and, in F5.2, `core/services/tenant.service.ts` (`TenantService`), instead of `core/api/*.api.ts` (user decision). New shared `notification-table`; global `.skeleton` class honouring `prefers-reduced-motion` | 4, 5.3, 5.4, 5.6, 6 |

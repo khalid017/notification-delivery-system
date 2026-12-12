@@ -96,9 +96,9 @@ FE/                                         (the Angular project root, `portal`)
         │   │   ├── auth.interceptor.ts     adds the Bearer header, handles 401
         │   │   ├── auth.guard.ts           authGuard, guestGuard, pendingKeyGuard
         │   │   └── jwt.util.ts             decode the exp claim
-        │   ├── api/
-        │   │   ├── dashboard.api.ts        stats, list, detail, test-email
-        │   │   └── tenant.api.ts           regenerate key
+        │   ├── services/                   every API call lives in a service
+        │   │   ├── dashboard.service.ts    DashboardService: stats, list, detail, test-email
+        │   │   └── tenant.service.ts       TenantService: regenerate key
         │   ├── forms/                      apply-field-errors.ts: API 400 fields → form controls
         │   ├── models/                     TypeScript interfaces matching the API contract
         │   ├── time/                       format-time.ts: relative and UTC formatting (pure functions)
@@ -116,6 +116,7 @@ FE/                                         (the Angular project root, `portal`)
         └── shared/
             ├── status-badge/
             ├── stat-card/
+            ├── notification-table/         table shared by Overview and Notifications list
             ├── pager/
             ├── time-ago/
             ├── copy-button/
@@ -124,14 +125,14 @@ FE/                                         (the Angular project root, `portal`)
             └── api-key-reveal/             amber banner, key, copy, "I've saved my key"
 ```
 
-**Naming convention:** components are written the Angular 20 way, without the `.component` suffix (`pages/auth/login/login.ts`, class `Login`, selector `app-login`, plus `login.html` and `login.css` in the same folder). Services, guards, interceptors and API classes keep explicit suffixes (`auth.service.ts` and `AuthService`, `auth.guard.ts`, `auth.interceptor.ts`, `dashboard.api.ts` and `DashboardApi`). Use exactly the names in this tree.
+**Naming convention:** components are written the Angular 20 way, without the `.component` suffix (`pages/auth/login/login.ts`, class `Login`, selector `app-login`, plus `login.html` and `login.css` in the same folder). Services, guards, interceptors and API classes keep explicit suffixes (`auth.service.ts` and `AuthService`, `auth.guard.ts`, `auth.interceptor.ts`, `dashboard.service.ts` and `DashboardService`). Use exactly the names in this tree.
 
 ---
 
 ## 7. Coding Rules (follow in every file)
 
 1. **Standalone components only.** No NgModules. Every component sets `changeDetection: ChangeDetectionStrategy.OnPush`.
-2. **`inject()` for dependencies.** Declare them as `private readonly api = inject(DashboardApi);` fields. No constructor parameters for DI.
+2. **`inject()` for dependencies.** Declare them as `private readonly dashboard = inject(DashboardService);` fields. No constructor parameters for DI.
 3. **Signals for state.** Local state is `signal()`. Derived state is `computed()`. Do not recompute in templates with method calls.
 4. **Signal-based component API.** Use `input()` and `input.required()`, `output()`, `model()`, `viewChild()`. No `@Input()`, `@Output()` or `@ViewChild()` decorators.
 5. **New control flow in templates.** `@if / @else`, `@for (item of items(); track item.id)` with `@empty`, `@switch`. Use `@let` for local template variables when it reads better. Never `*ngIf`, `*ngFor` or `ngSwitch`.
@@ -154,7 +155,7 @@ The backend milestones B1 to B4 should be done first, so the frontend can run ag
 | --- | --- | --- |
 | **F1** Scaffold and main layout | The project already exists from `ng new`: delete the default welcome template in `app.html`, then build on it. Design tokens and global classes in `styles.css`. Inter font. Main layout (sidebar, header, user menu). Routes with lazy loading. Dev proxy | `npm start` shows the main layout, navigation switches between placeholder pages, and `/api/health` works through the proxy |
 | **F2** Auth | `AuthService`, interceptor, guards, JWT util. Login, Register and Welcome screens with validation and error states | You can register (see the key screen), log out, log in, and a logged-out visit to `/overview` redirects to `/login`. An expired or invalid token returns you to login with the "session expired" message |
-| **F3** Overview | `DashboardApi`, stat cards, recent notifications table, polling every 5 seconds, loading, empty and error states | Numbers and rows update on their own within 5 seconds of a status change. Stopping the backend shows the error banner and keeps the last data |
+| **F3** Overview | `DashboardService`, stat cards, recent notifications table, polling every 5 seconds, loading, empty and error states | Numbers and rows update on their own within 5 seconds of a status change. Stopping the backend shows the error banner and keeps the last data |
 | **F4** Notifications | List with status chips, pager and Refresh. Detail page with the attempts timeline and polling while the status is not final | Filter and paging work. A failed notification shows 3 attempts with errors. A `queued` notification updates to its final status without reloading |
 | **F5** Send test email and API key | Send form with success banner. API key page with the regenerate flow and quick start snippet | Sending queues an email and shows the banner. Regenerating shows the new key once, and the old key no longer works against the API |
 | **F6** Deploy | Follow the runbook in `FE-02-details.md`, section 10 | The CloudFront URL serves the dashboard, deep links work after a refresh, and the full flow works against the deployed API |
@@ -173,3 +174,4 @@ The backend milestones B1 to B4 should be done first, so the frontend can run ag
 | 2026-12-07 | F2.2 | `layout/auth-layout/` added: the parent route around Login, Register and Welcome | 6 |
 | 2026-12-07 | F2.3 | `core/forms/` added (`apply-field-errors.ts`). Exception to rule 3: form error helpers are template method calls, because reactive-form state is not signal-based in Angular 20 | 6, 7 |
 | 2026-12-07 | F3.1 | `core/time/` added (`format-time.ts`) | 6 |
+| 2026-12-13 | F3.2 | API calls live in `core/services/` (`DashboardService`, `TenantService`), not `core/api/` (user decision). `shared/notification-table/` added | 6, 7, 8 |
