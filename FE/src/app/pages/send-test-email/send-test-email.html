@@ -1,0 +1,66 @@
+<h1>Send test email</h1>
+
+@if (sent()) {
+  <app-banner kind="success" [dismissible]="true" (dismissed)="sent.set(false)">
+    Queued. View it in <a class="banner-link" routerLink="/notifications">Notifications</a>
+  </app-banner>
+}
+
+@if (error(); as message) {
+  <app-banner kind="danger">{{ message }}</app-banner>
+}
+
+<section class="card">
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="field">
+      <label class="field-label" for="to">To</label>
+      <input
+        #toInput
+        id="to"
+        type="email"
+        formControlName="to"
+        placeholder="someone@example.com"
+        autocomplete="email"
+        [attr.aria-invalid]="showError('to')"
+        [attr.aria-describedby]="showError('to') ? 'to-error' : null"
+      />
+      @if (showError('to')) {
+        <p class="field-error" id="to-error">{{ errorMessage('to') }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="subject">Subject</label>
+      <input
+        id="subject"
+        type="text"
+        formControlName="subject"
+        [attr.aria-invalid]="showError('subject')"
+        [attr.aria-describedby]="showError('subject') ? 'subject-error' : null"
+      />
+      @if (showError('subject')) {
+        <p class="field-error" id="subject-error">{{ errorMessage('subject') }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="body">Message</label>
+      <textarea
+        id="body"
+        rows="6"
+        formControlName="body"
+        [attr.aria-invalid]="showError('body')"
+        [attr.aria-describedby]="showError('body') ? 'body-error' : null"
+      ></textarea>
+      @if (showError('body')) {
+        <p class="field-error" id="body-error">{{ errorMessage('body') }}</p>
+      }
+    </div>
+
+    <div class="actions">
+      <button type="submit" class="btn btn-primary" [disabled]="submitting()">
+        {{ submitting() ? 'Sending…' : 'Send' }}
+      </button>
+    </div>
+  </form>
+</section>

@@ -99,7 +99,7 @@ FE/                                         (the Angular project root, `portal`)
         │   ├── services/                   every API call lives in a service
         │   │   ├── dashboard.service.ts    DashboardService: stats, list, detail, test-email
         │   │   └── tenant.service.ts       TenantService: regenerate key
-        │   ├── forms/                      apply-field-errors.ts: API 400 fields → form controls
+        │   ├── forms/                      apply-field-errors.ts (API 400 → controls), field-error-message.ts
         │   ├── models/                     TypeScript interfaces matching the API contract
         │   ├── time/                       format-time.ts: relative and UTC formatting (pure functions)
         │   └── clock.service.ts            shared "now" signal for relative times
@@ -177,3 +177,4 @@ The backend milestones B1 to B4 should be done first, so the frontend can run ag
 | 2026-12-13 | F3.2 | API calls live in `core/services/` (`DashboardService`, `TenantService`), not `core/api/` (user decision). `shared/notification-table/` added | 6, 7, 8 |
 | 2026-12-13 | F4.1 | The Notifications list keeps its filter and page in the URL (user decision); see FE-02 Change Log | 5 |
 | 2026-12-13 | F4.2 | Notification detail page built; detail polling hardened (see FE-02 Change Log). Milestone F4 complete | 8 |
+| 2026-12-13 | F5.1 | `core/forms/field-error-message.ts` added (shared form error text) | 6 |

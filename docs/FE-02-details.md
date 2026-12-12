@@ -148,9 +148,9 @@ Centered card (no main layout), same as the Stitch design.
 ### 3.7 Send test email (`/send-test-email`)
 
 - Title "Send test email". A white card (max width 560px) with the form: **To**, **Subject**, **Message** (multi-line, 6 rows), and a primary "Send" button ("Sending…" while submitting).
-- Validation like the API: To must be a valid email, Subject required (max 200), Message required (max 10,000).
-- **Success:** a dismissible green banner above the card: "Queued. View it in Notifications" with "Notifications" as a link to `/notifications`. Then reset the form.
-- **Errors:** `400` field errors map onto fields. A `503` shows a red banner "Couldn't queue the email. Try again." Other errors show the generic danger banner.
+- Validation like the API: To must be a valid email (max 254), Subject required (max 200), Message required (max 10,000). The Message control is named `body`, so the API's `400 fields.body` maps onto it directly.
+- **Success:** a dismissible green banner above the card: "Queued. View it in Notifications" with "Notifications" as a link to `/notifications`. Then reset the form (back to empty and untouched, so no red errors) and focus **To**, ready for the next send.
+- **Errors:** `400` field errors map onto fields. A `503` shows a red banner "Couldn't queue the email. Try again." Other errors show the generic danger banner, "Couldn't reach the server. Try again.". On any error the typed values are kept.
 - **Removed from the Stitch draft:** the "Test Suite > Dispatcher v2.4" breadcrumb.
 
 ### 3.8 API key (`/api-key`)
@@ -364,6 +364,8 @@ export class NotificationDetailPage {
 
 ### 5.5 Forms
 
+Shared helpers in `core/forms/`: `applyFieldErrors(form, fields)` (API `400` → controls) and `fieldErrorMessage(errors, requiredText)` (the one message under a field: `server` first, then required, email, min/max length). Register and Send test email use both.
+
 ```ts
 export class Login {
   private readonly fb = inject(NonNullableFormBuilder);
@@ -516,3 +518,4 @@ Because the dashboard and the API share the CloudFront domain, no CORS setup is 
 | 2026-12-13 | F3.2 | API calls live in services: `core/services/dashboard.service.ts` (`DashboardService`) and, in F5.2, `core/services/tenant.service.ts` (`TenantService`), instead of `core/api/*.api.ts` (user decision). New shared `notification-table`; global `.skeleton` class honouring `prefers-reduced-motion` | 4, 5.3, 5.4, 5.6, 6 |
 | 2026-12-13 | F4.1 | Notifications list keeps the filter and page in the URL (`?status=&page=`) instead of in-memory signals (user decision): Back, reload and shared links keep the view. Chips are links; unknown query values fall back to All/page 1; "Nothing on this page." state for a page past the end | 3.5, 5.4 |
 | 2026-12-13 | F4.2 | Detail polling hardened: `catchError` per request (404 → `NOT_FOUND` sentinel that stops polling; first-load failure → error box with Retry; a later failed poll keeps the data), Retry through a `reload` signal. Back link returns to the list with its filter when coming from it. Attempt badges read "Success"/"Failed". Times formatted in `computed()` view models | 3.6, 5.4 |
+| 2026-12-13 | F5.1 | `core/forms/field-error-message.ts` shared by Register and Send test email. Send test email: `body` control name for direct `400` mapping, focus on To after a successful send, values kept on error, generic error text as on the auth pages | 3.7, 5.5 |

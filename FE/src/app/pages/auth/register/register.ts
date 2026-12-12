@@ -5,10 +5,17 @@ import { Router, RouterLink } from '@angular/router';
 
 import { AuthService } from '../../../core/auth/auth.service';
 import { applyFieldErrors } from '../../../core/forms/apply-field-errors';
+import { fieldErrorMessage } from '../../../core/forms/field-error-message';
 import { ApiError } from '../../../core/models/api-error';
 import { Banner } from '../../../shared/banner/banner';
 
 type Field = 'name' | 'email' | 'password';
+
+const REQUIRED_TEXT: Record<Field, string> = {
+  name: 'Enter your business name.',
+  email: 'Enter your email.',
+  password: 'Enter a password.',
+};
 
 const GENERIC_ERROR = "Couldn't reach the server. Try again.";
 
@@ -59,20 +66,8 @@ export class Register {
     return control.invalid && control.touched;
   }
 
-  /** One message per field, the first that applies. A server message wins: it's the API's own words. */
   protected errorMessage(field: Field): string {
-    const errors = this.form.controls[field].errors ?? {};
-
-    if (errors['server']) return errors['server'] as string;
-    if (errors['required']) {
-      return { name: 'Enter your business name.', email: 'Enter your email.', password: 'Enter a password.' }[field];
-    }
-    if (errors['email']) return 'Enter a valid email address.';
-    if (errors['minlength']) return 'Use at least 8 characters.';
-    if (errors['maxlength']) {
-      return `Use at most ${(errors['maxlength'] as { requiredLength: number }).requiredLength} characters.`;
-    }
-    return '';
+    return fieldErrorMessage(this.form.controls[field].errors, REQUIRED_TEXT[field]);
   }
 
   private handleError(error: HttpErrorResponse): void {

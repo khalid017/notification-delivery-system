@@ -59,7 +59,7 @@ The project already exists in this folder (Angular 20, project name `portal`). D
 
 ## F5. Send test email and API key
 
-- [ ] **F5.1 Send test email**
+- [x] **F5.1 Send test email**
   Typed form, validation, success banner, and 400 and 503 handling (FE-02 section 3.7).
   *Done when:* sending queues an email, shows the banner linking to Notifications, and resets the form.
 
