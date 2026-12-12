@@ -1,0 +1,96 @@
+<a class="back link" [routerLink]="backLink">← Notifications</a>
+
+@if (notFound()) {
+  <section class="card state">
+    <h1>Notification not found</h1>
+    <p class="muted">It may have been sent from another account, or the link is wrong.</p>
+  </section>
+} @else if (notification(); as n) {
+  <section class="card summary">
+    <div class="summary-head">
+      <div class="title">
+        <h1>{{ n.subject }}</h1>
+        <p class="muted">{{ n.to }}</p>
+      </div>
+      <app-status-badge [status]="n.status" size="large" />
+    </div>
+
+    <dl class="facts">
+      <div>
+        <dt>Created</dt>
+        <dd>{{ times()?.created }}</dd>
+        <dd class="muted"><app-time-ago [value]="n.createdAt" /></dd>
+      </div>
+      <div>
+        <dt>Last updated</dt>
+        <dd>{{ times()?.updated }}</dd>
+        <dd class="muted"><app-time-ago [value]="n.updatedAt" /></dd>
+      </div>
+      <div>
+        <dt>Attempts</dt>
+        <dd>{{ n.attempts }} of {{ maxAttempts }}</dd>
+        @if (n.status === 'failed' && n.attempts >= maxAttempts) {
+          <dd class="max-retries">Maximum retries reached</dd>
+        }
+      </div>
+      @if (n.deliveredAt; as deliveredAt) {
+        <div>
+          <dt>Delivered</dt>
+          <dd>{{ times()?.delivered }}</dd>
+          <dd class="muted"><app-time-ago [value]="deliveredAt" /></dd>
+        </div>
+      }
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2>Message</h2>
+    <!-- Interpolation only, never [innerHTML]: the body is plain text from a third party. -->
+    <p class="body">{{ n.body }}</p>
+  </section>
+
+  <section class="card">
+    <h2>Delivery attempts</h2>
+    @if (attemptsNewestFirst().length === 0) {
+      <p class="muted">No attempts yet.</p>
+    } @else {
+      <ol class="timeline">
+        @for (attempt of attemptsNewestFirst(); track attempt.attempt) {
+          <li class="entry">
+            <span class="dot" [class.dot-success]="attempt.status === 'success'" aria-hidden="true"></span>
+            <div class="entry-body">
+              <div class="entry-head">
+                <p>
+                  <span class="attempt-name">Attempt {{ attempt.attempt }}</span>
+                  <span class="muted">{{ attempt.time }}</span>
+                  @if (attempt.isFinal) {
+                    <span class="final">(Final)</span>
+                  }
+                </p>
+                @if (attempt.status === 'success') {
+                  <span class="badge badge-delivered">Success</span>
+                } @else {
+                  <span class="badge badge-failed">Failed</span>
+                }
+              </div>
+              @if (attempt.errorMessage) {
+                <p class="error mono">{{ attempt.errorMessage }}</p>
+              }
+            </div>
+          </li>
+        }
+      </ol>
+    }
+  </section>
+} @else if (failed()) {
+  <section class="card state">
+    <app-banner kind="danger">Couldn't load this notification.</app-banner>
+    <button type="button" class="btn btn-secondary" (click)="retry()">Retry</button>
+  </section>
+} @else {
+  <section class="card summary" aria-hidden="true">
+    <span class="skeleton sk-title"></span>
+    <span class="skeleton sk-line"></span>
+    <span class="skeleton sk-block"></span>
+  </section>
+}

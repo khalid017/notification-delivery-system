@@ -137,12 +137,13 @@ Centered card (no main layout), same as the Stitch design.
 
 ### 3.6 Notification detail (`/notifications/:id`)
 
-- A back link "← Notifications".
+- A back link "← Notifications". When the user came from the list it returns to the same filter and page (the previous navigation's URL, read from `router.currentNavigation()`), otherwise to `/notifications`.
 - **Summary card:** the subject as the title, the recipient in muted text below it, and the status badge (larger) at the top right. Under a thin divider, a three-column grid: **Created** (absolute time, such as `Oct 24, 2024, 14:22:10 UTC`, and the relative time below it), **Last updated** (same format), **Attempts** (`3 of 3`; when the status is `failed` and attempts equal 3, a small red line "Maximum retries reached"). For an email that was delivered, also show **Delivered** with its time.
 - Below the summary, a card showing the message body in a muted block (preserve line breaks, plain text only, never render as HTML).
 - **Delivery attempts card:** a vertical timeline, newest first. Each entry has a coloured dot (red for failed, green for success), "Attempt N", the time (`HH:mm:ss UTC`), "(Final)" after the last attempt of a failed notification, and the status badge at the right. A failed entry shows the error in a light red box in monospace. When there are no attempts yet (status `queued`), show the muted text "No attempts yet."
 - **Polling:** if the status is `queued` or `processing`, reload every 5 seconds and stop as soon as the status is `delivered` or `failed` (section 5.4).
-- **Not found:** a card with "Notification not found" and the back link. **Error:** a danger box with "Retry".
+- The attempt badge reads "Success" (delivered colours) or "Failed": attempt statuses, not notification statuses. The body is rendered by interpolation only, never `[innerHTML]`. Exact times are formatted in `computed()` view models, not template method calls.
+- **Not found:** a card with "Notification not found" and the back link (an unknown id and another tenant's id look the same: both 404). **Error:** a danger box with "Retry".
 
 ### 3.7 Send test email (`/send-test-email`)
 
@@ -338,18 +339,25 @@ export class NotificationDetailPage {
 
   readonly notification = signal<NotificationDetail | null>(null);
   readonly notFound = signal(false);
+  readonly failed = signal(false);
+  private readonly reload = signal(0);             // Retry bumps it
+  private readonly query = computed(() => ({ id: this.id(), reload: this.reload() }));
 
   constructor() {
-    toObservable(this.id).pipe(
-      switchMap(id => timer(0, 5000).pipe(
-        switchMap(() => this.dashboard.detail(id)),
-        takeWhile(n => n.status === 'queued' || n.status === 'processing', true),   // true = emit the final value too
+    toObservable(this.query).pipe(
+      switchMap(({ id }) => timer(0, 5000).pipe(
+        switchMap(() => this.dashboard.detail(id).pipe(
+          // Per request, so one failure never ends polling:
+          catchError((e: HttpErrorResponse) => {
+            if (e.status === 404) return of(NOT_FOUND);                    // sentinel: stop and show "not found"
+            if (!this.notification()) this.failed.set(true);              // first load failed → error box + Retry
+            return EMPTY;                                                 // later poll failed → keep data, retry next tick
+          }),
+        )),
+        takeWhile(r => r !== NOT_FOUND && (r.status === 'queued' || r.status === 'processing'), true),   // true = emit the final value too
       )),
       takeUntilDestroyed(),
-    ).subscribe({
-      next: n => this.notification.set(n),
-      error: (e: HttpErrorResponse) => e.status === 404 && this.notFound.set(true),
-    });
+    ).subscribe(r => r === NOT_FOUND ? this.notFound.set(true) : (this.notification.set(r), this.failed.set(false)));
   }
 }
 ```
@@ -507,3 +515,4 @@ Because the dashboard and the API share the CloudFront domain, no CORS setup is 
 | 2026-12-07 | F3.1 | `status-badge` gains `size` (`large` for the detail page). Time formatting in pure functions (`core/time/format-time.ts`), with the relative-time rules written down. `pager` shows "0 of 0" for an empty list and wraps its controls in `<nav aria-label="Pagination">` | 4 |
 | 2026-12-13 | F3.2 | API calls live in services: `core/services/dashboard.service.ts` (`DashboardService`) and, in F5.2, `core/services/tenant.service.ts` (`TenantService`), instead of `core/api/*.api.ts` (user decision). New shared `notification-table`; global `.skeleton` class honouring `prefers-reduced-motion` | 4, 5.3, 5.4, 5.6, 6 |
 | 2026-12-13 | F4.1 | Notifications list keeps the filter and page in the URL (`?status=&page=`) instead of in-memory signals (user decision): Back, reload and shared links keep the view. Chips are links; unknown query values fall back to All/page 1; "Nothing on this page." state for a page past the end | 3.5, 5.4 |
+| 2026-12-13 | F4.2 | Detail polling hardened: `catchError` per request (404 → `NOT_FOUND` sentinel that stops polling; first-load failure → error box with Retry; a later failed poll keeps the data), Retry through a `reload` signal. Back link returns to the list with its filter when coming from it. Attempt badges read "Success"/"Failed". Times formatted in `computed()` view models | 3.6, 5.4 |

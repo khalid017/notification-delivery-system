@@ -53,7 +53,7 @@ The project already exists in this folder (Angular 20, project name `portal`). D
   Filter chips, table, pager, Refresh, skeleton, empty and error states (FE-02 sections 3.5 and 5.4).
   *Done when:* filtering and paging work, choosing a chip resets to page 1, and rows open the detail page.
 
-- [ ] **F4.2 Notification detail**
+- [x] **F4.2 Notification detail**
   Summary card, message body, delivery attempts timeline, polling while the status is `queued` or `processing`, and the not-found state (FE-02 sections 3.6 and 5.4).
   *Done when:* a failed notification shows 3 attempts with errors, and a `queued` one updates to its final status without a reload.
 
