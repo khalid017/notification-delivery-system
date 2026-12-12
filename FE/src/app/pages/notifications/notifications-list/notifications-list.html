@@ -1,0 +1,63 @@
+<header class="page-header">
+  <div>
+    <h1>Notifications</h1>
+    <p class="muted">Every email sent through your account.</p>
+  </div>
+  <button type="button" class="btn btn-secondary" (click)="refresh()">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+      <path d="M16 16h5v5" />
+    </svg>
+    Refresh
+  </button>
+</header>
+
+<!-- Links, not buttons: each filter is a real URL. Choosing one drops ?page, so it starts at page 1. -->
+<nav class="chips" aria-label="Filter by status">
+  @for (chip of chips; track chip.label) {
+    <a
+      class="chip"
+      [class.selected]="chip.status === statusFilter()"
+      [attr.aria-current]="chip.status === statusFilter() ? 'true' : null"
+      [routerLink]="[]"
+      [queryParams]="{ status: chip.status }"
+    >
+      {{ chip.label }}
+    </a>
+  }
+</nav>
+
+<section class="card list">
+  @if (loading()) {
+    <app-notification-table [items]="null" [skeletonRows]="pageSize" />
+  } @else if (failed()) {
+    <div class="state">
+      <app-banner kind="danger">Couldn't load notifications.</app-banner>
+      <button type="button" class="btn btn-secondary" (click)="refresh()">Retry</button>
+    </div>
+  } @else if (result(); as page) {
+    @if (page.items.length > 0) {
+      <app-notification-table [items]="page.items" />
+      <div class="footer">
+        <app-pager [page]="page.page" [pageSize]="page.pageSize" [total]="page.total" (pageChange)="goToPage($event)" />
+      </div>
+    } @else if (page.total > 0) {
+      <div class="state empty">
+        <p class="empty-title">Nothing on this page.</p>
+        <a class="link" [routerLink]="[]" [queryParams]="{ status: statusFilter() }">Go to the first page</a>
+      </div>
+    } @else if (statusFilter(); as status) {
+      <div class="state empty">
+        <p class="empty-title">No {{ status }} notifications</p>
+      </div>
+    } @else {
+      <div class="state empty">
+        <p class="empty-title">No notifications yet</p>
+        <p class="muted">Send one from Send test email, or call the API with your key.</p>
+      </div>
+    }
+  }
+</section>

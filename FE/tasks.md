@@ -49,7 +49,7 @@ The project already exists in this folder (Angular 20, project name `portal`). D
 
 ## F4. Notifications
 
-- [ ] **F4.1 Notifications list**
+- [x] **F4.1 Notifications list**
   Filter chips, table, pager, Refresh, skeleton, empty and error states (FE-02 sections 3.5 and 5.4).
   *Done when:* filtering and paging work, choosing a chip resets to page 1, and rows open the detail page.
 

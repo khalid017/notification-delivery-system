@@ -127,10 +127,11 @@ Centered card (no main layout), same as the Stitch design.
 ### 3.5 Notifications list (`/notifications`)
 
 - Title "Notifications" with a muted line "Every email sent through your account." A secondary "Refresh" button with a refresh icon at the top right.
-- A row of **filter chips**: All, Queued, Processing, Delivered, Failed. The selected chip has a brand background and white text, others are white with a border. Choosing a chip resets the page to 1.
+- A row of **filter chips**: All, Queued, Processing, Delivered, Failed. The selected chip has a brand background and white text (`aria-current="true"`), others are white with a border. The chips are links (`routerLink` + `queryParams`). Choosing a chip resets the page to 1.
+- **The URL holds the view** (user decision, F4.1): `/notifications?status=failed&page=2`. Page 1 and "All" are written as no parameter. Back from a detail page returns to the same filter and page, a reload keeps it, and the link can be shared. Unknown values (`?status=bogus`, `?page=abc`) fall back to All and page 1.
 - A card with the same table as the overview (Recipient, Subject, Status badge, Attempts, Created). 10 rows per page, newest first. Long subjects are truncated with an ellipsis on a single line. Rows are clickable.
 - **Pager** at the bottom right of the card: the text "1–10 of 248" and "Previous" and "Next" buttons. "Previous" is disabled on page 1 and "Next" on the last page.
-- **Loading:** skeleton rows. **Empty:** with the "All" chip, "No notifications yet" and the same hint as the overview. With another chip, "No {status} notifications". **Error:** a danger box "Couldn't load notifications." with a "Retry" button.
+- **Loading:** skeleton rows. **Empty:** with the "All" chip, "No notifications yet" and the same hint as the overview. With another chip, "No {status} notifications". A page past the end (results exist, but not on this page) shows "Nothing on this page." with a "Go to the first page" link. **Error:** a danger box "Couldn't load notifications." with a "Retry" button.
 - No polling here. Data loads when the filter or page changes, and when "Refresh" is pressed.
 - **Removed from the Stitch draft:** the "Dispatch" button, the coloured dot before each recipient, and the "Showing recent logs" footer.
 
@@ -277,7 +278,7 @@ export class Overview {
   constructor() {
     timer(0, 5000).pipe(
       switchMap(() =>
-        forkJoin({ stats: this.api.stats(), recent: this.api.list(undefined, 1, 8) }).pipe(
+        forkJoin({ stats: this.dashboard.stats(), recent: this.dashboard.list(undefined, 1, 8) }).pipe(
           catchError(() => { this.refreshFailed.set(true); return EMPTY; }),
         ),
       ),
@@ -295,24 +296,26 @@ Why it is written this way: `switchMap` cancels a slow request when the next tic
 
 ### 5.4 List query and detail polling
 
-List: the filter and page are signals; a `computed` query drives the request.
+List: the filter and page come from the URL as signal inputs (query params via `withComponentInputBinding()`); a `computed` query drives the request. Chips are links, and the pager navigates with new query params.
 
 ```ts
 export class NotificationsList {
   private readonly dashboard = inject(DashboardService);
 
-  readonly status = signal<NotificationStatus | undefined>(undefined);   // undefined means "All"
-  readonly page = signal(1);
+  readonly status = input<string>();          // ?status=failed   (raw query strings)
+  readonly page = input<string>();            // ?page=2
+  readonly statusFilter = computed(() => isStatus(this.status()) ? this.status() : undefined);   // undefined = "All"
+  readonly pageNumber = computed(() => positiveIntegerOr1(this.page()));
   readonly loading = signal(true);
   readonly failed = signal(false);
-  private readonly tick = signal(0);                                     // bump to refresh
+  private readonly reload = signal(0);        // bump to refresh / retry
 
-  private readonly query = computed(() => ({ status: this.status(), page: this.page(), tick: this.tick() }));
+  private readonly query = computed(() => ({ status: this.statusFilter(), page: this.pageNumber(), reload: this.reload() }));
 
   readonly result = toSignal(
     toObservable(this.query).pipe(
       tap(() => { this.loading.set(true); this.failed.set(false); }),
-      switchMap(q => this.api.list(q.status, q.page, 10).pipe(
+      switchMap(q => this.dashboard.list(q.status, q.page, 10).pipe(
         catchError(() => { this.failed.set(true); return of(null); }),
       )),
       tap(() => this.loading.set(false)),
@@ -320,8 +323,9 @@ export class NotificationsList {
     { initialValue: null },
   );
 
-  setStatus(s: NotificationStatus | undefined) { this.status.set(s); this.page.set(1); }
-  refresh() { this.tick.update(n => n + 1); }
+  // Chips: <a [routerLink]="[]" [queryParams]="{ status: chip.status }"> (drops ?page → page 1)
+  goToPage(page: number) { this.router.navigate([], { queryParams: { status: this.statusFilter(), page: page > 1 ? page : undefined } }); }
+  refresh() { this.reload.update(n => n + 1); }
 }
 ```
 
@@ -338,7 +342,7 @@ export class NotificationDetailPage {
   constructor() {
     toObservable(this.id).pipe(
       switchMap(id => timer(0, 5000).pipe(
-        switchMap(() => this.api.detail(id)),
+        switchMap(() => this.dashboard.detail(id)),
         takeWhile(n => n.status === 'queued' || n.status === 'processing', true),   // true = emit the final value too
       )),
       takeUntilDestroyed(),
@@ -502,3 +506,4 @@ Because the dashboard and the API share the CloudFront domain, no CORS setup is 
 | 2026-12-07 | F2.3 | `copy-button` built in F2.3. `core/forms/apply-field-errors.ts` maps API `400` `fields` onto form controls (reused by Send test email). Register limits mirror the API (email ≤ 254, password ≤ 100). Auth page card styles are global classes (`.auth-card`, `.submit`, `.switch`). Form error helpers (`showError()`, `errorMessage()`) are template method calls: Angular 20 reactive-form state is not signal-based, so a `computed()` would not update | 3.2, 4, 5.5 |
 | 2026-12-07 | F3.1 | `status-badge` gains `size` (`large` for the detail page). Time formatting in pure functions (`core/time/format-time.ts`), with the relative-time rules written down. `pager` shows "0 of 0" for an empty list and wraps its controls in `<nav aria-label="Pagination">` | 4 |
 | 2026-12-13 | F3.2 | API calls live in services: `core/services/dashboard.service.ts` (`DashboardService`) and, in F5.2, `core/services/tenant.service.ts` (`TenantService`), instead of `core/api/*.api.ts` (user decision). New shared `notification-table`; global `.skeleton` class honouring `prefers-reduced-motion` | 4, 5.3, 5.4, 5.6, 6 |
+| 2026-12-13 | F4.1 | Notifications list keeps the filter and page in the URL (`?status=&page=`) instead of in-memory signals (user decision): Back, reload and shared links keep the view. Chips are links; unknown query values fall back to All/page 1; "Nothing on this page." state for a page past the end | 3.5, 5.4 |

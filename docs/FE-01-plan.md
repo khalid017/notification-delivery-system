@@ -175,3 +175,4 @@ The backend milestones B1 to B4 should be done first, so the frontend can run ag
 | 2026-12-07 | F2.3 | `core/forms/` added (`apply-field-errors.ts`). Exception to rule 3: form error helpers are template method calls, because reactive-form state is not signal-based in Angular 20 | 6, 7 |
 | 2026-12-07 | F3.1 | `core/time/` added (`format-time.ts`) | 6 |
 | 2026-12-13 | F3.2 | API calls live in `core/services/` (`DashboardService`, `TenantService`), not `core/api/` (user decision). `shared/notification-table/` added | 6, 7, 8 |
+| 2026-12-13 | F4.1 | The Notifications list keeps its filter and page in the URL (user decision); see FE-02 Change Log | 5 |
