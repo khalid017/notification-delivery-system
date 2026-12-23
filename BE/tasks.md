@@ -72,7 +72,7 @@ Specs: `docs/BE-01-plan.md` (what and order) and `docs/BE-02-details.md` (how). 
 
 ## B5. AWS pieces
 
-- [ ] **B5.1 SQS queue**
+- [x] **B5.1 SQS queue**
   `SqsNotificationQueue` and the `Program.cs` switch: SQS when `Queue__Url` is set, otherwise the local queue.
   *Done when:* it builds and local mode still works. Real behaviour is verified in B6.
 

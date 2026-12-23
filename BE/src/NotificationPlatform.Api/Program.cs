@@ -57,7 +57,11 @@ if (string.IsNullOrWhiteSpace(builder.Configuration["Queue:Url"]))
     builder.Services.AddSingleton<INotificationQueue>(provider => provider.GetRequiredService<LocalNotificationQueue>());
     builder.Services.AddHostedService<LocalDeliveryWorker>();
 }
-// B5.1: otherwise register the SQS queue (production; the worker Lambda delivers).
+else
+{
+    // Production: notification ids go to SQS and the Worker Lambda delivers, so no email sender here.
+    builder.Services.AddSqsQueue(builder.Configuration);
+}
 
 // Controllers. System.Text.Json uses camelCase by default.
 builder.Services.AddControllers(options =>

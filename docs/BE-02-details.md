@@ -380,6 +380,8 @@ Every method is async and takes `CancellationToken cancellationToken = default` 
 - **Integrations:** `SesEmailSender` uses the SES v2 API with a plain-text UTF-8 subject and body and the `Email__From` address. It doesn't catch SDK errors: the exception message (e.g. "Email address is not verified…") becomes the attempt's `errorMessage`. `SqsNotificationQueue` sends the notification id as the message body.
   - There is no single `AddIntegrations(config)`. Each adapter has its own registration method, so a host registers, and validates the settings of, only what it uses: `AddEmailSender(config)` (B3.2) and `AddSqsQueue(config)` (B5.1).
   - The SES client is a singleton `AmazonSimpleEmailServiceV2Client` using the default AWS credential chain and region: the local profile, or the IAM role in Lambda.
+  - **`SqsNotificationQueue`** (B5.1, `Integrations/Queue/`) sends one message per notification with `MessageBody` = the notification id and nothing else. The database stays the source of truth, and no email content or addresses sit in the queue. It doesn't catch SDK errors: `NotificationService` marks the notification `failed` and the API returns `503` (section 1.3).
+  - **`AddSqsQueue(config)`** binds `QueueOptions` (section `Queue`, `[Required, Url] Url`) with `ValidateOnStart`, so a malformed `Queue__Url` stops the API at startup. It registers a singleton `AmazonSQSClient` (default credential chain and region: the `notification-api-role` and `AWS_REGION` in Lambda) and `INotificationQueue` → `SqsNotificationQueue` as a singleton. The API calls it only when `Queue__Url` is set; then there is no email sender and no local worker in the API.
 
 ### 6.4 DeliveryProcessor
 
@@ -474,6 +476,8 @@ dotnet publish src/NotificationPlatform.Worker -c Release -r linux-x64 --self-co
 
 Zip the **contents** of each publish folder (the DLLs must be at the root of the zip, not inside a subfolder). Upload each zip in the Lambda console under Code → Upload from → .zip file.
 
+`appsettings.Development.json` (local JWT secret, sign-up on) is **never published**: the Api `.csproj` sets `CopyToPublishDirectory="Never"` on it (B5.1), so the zip only contains `appsettings.json`. Lambda runs as `Production`, so the file would be ignored anyway, but secrets shouldn't ship in a deployment artifact.
+
 ### 8.6 Smoke test
 
 1. Open `https://<id>.cloudfront.net/api/health` and check for 200.
@@ -550,3 +554,4 @@ Decisions made during the build that change or refine this specification. Each o
 | 2026-11-26 | B4.3 | Two-tenant isolation verified on every endpoint (lists, details, stats, `me`): each tenant sees only its own data, the other's ids return `404` | 5.7 |
 | 2026-12-14 | B4.4 | **Sign-up closed** (user decision, to stop strangers running up AWS costs): `RegistrationOptions.Enabled` (Api, default `false`). `POST /auth/register` → `403` when closed, checked before the duplicate-email check. New `GET /auth/registration` → `{ enabled }`. The admin creates accounts by running the API locally against Atlas | 3, 5.1, 5.2, 7 |
 | 2026-12-14 | B4.5 | **Per-tenant send limits** (user decision): 10/min and 100/24 h, rolling, counted in MongoDB (`CountCreatedSinceAsync`) before the insert; `429` from both send endpoints. `CreateAsync` returns `CreateNotificationResult` (`Queued`/`LimitReached`/`EnqueueFailed`) instead of notification-or-null; `NotificationsController.ToSendResponse` maps it for both controllers. API Gateway stage throttling (20 rps, burst 40) added to the runbook as the outer guard. The ideal distributed design (token-bucket middleware + Redis) is in the interview guide only | 3, 5.4, 5.5, 5.8, 8.3, 9 |
+| 2026-12-23 | B5.1 | `SqsNotificationQueue` (body = notification id only, SDK errors not caught → `503` via `NotificationService`) and `AddSqsQueue(config)`: `QueueOptions` `[Required, Url]` validated on start, singleton `AmazonSQSClient` on the default credential chain. `Program.cs` calls it when `Queue__Url` is set. Api `.csproj` excludes `appsettings.Development.json` from publish | 6.3, 6.5, 8.5 |
