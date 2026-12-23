@@ -100,6 +100,16 @@ describe('SendTestEmail', () => {
     expect(field('subject').value).toBe('Hello');
   });
 
+  it('shows the API message on 429 (send limit reached) and keeps the values', () => {
+    fillAndSubmit();
+    fail(429, { error: 'Sending limit reached: 10 emails per minute. Try again later.' });
+
+    expect(element.querySelector('app-banner.danger')!.textContent).toContain(
+      'Sending limit reached: 10 emails per minute. Try again later.',
+    );
+    expect(field('subject').value).toBe('Hello');
+  });
+
   it('shows the generic message on other errors', () => {
     fillAndSubmit();
     fail(500, { error: 'Something went wrong' });

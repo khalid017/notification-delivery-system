@@ -5,13 +5,15 @@ import { catchError, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 
 /**
- * Adds the Bearer token to our API calls (never to login/register or other hosts), and ends the session
+ * Adds the Bearer token to our API calls (never to the public auth calls or other hosts), and ends the session
  * when an authenticated call comes back 401. Login's own 401 ("Incorrect email or password") is left to the page.
  */
+const PUBLIC_URLS = ['/api/auth/login', '/api/auth/register', '/api/auth/registration'];
+
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(AuthService);
   const isApi = request.url.startsWith('/api/');
-  const isPublic = request.url === '/api/auth/login' || request.url === '/api/auth/register';
+  const isPublic = PUBLIC_URLS.includes(request.url);
   const token = auth.token();
 
   const outgoing =

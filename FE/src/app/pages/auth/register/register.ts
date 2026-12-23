@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
@@ -42,6 +43,22 @@ export class Register {
   /** Shown in the danger box: a server failure, or API messages that match no field. */
   protected readonly generalError = signal<string | null>(null);
 
+  /**
+   * Sign-up is closed in production (the admin creates accounts). The form shows only when the API says it's open.
+   * If the check itself fails, the form shows anyway: a closed API still answers the submit with 403.
+   */
+  protected readonly signup = signal<'loading' | 'open' | 'closed'>('loading');
+
+  constructor() {
+    this.auth
+      .registrationStatus()
+      .pipe(takeUntilDestroyed())
+      .subscribe({
+        next: (status) => this.signup.set(status.enabled ? 'open' : 'closed'),
+        error: () => this.signup.set('open'),
+      });
+  }
+
   protected submit(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -71,6 +88,12 @@ export class Register {
   }
 
   private handleError(error: HttpErrorResponse): void {
+    // Sign-up was closed after the page loaded.
+    if (error.status === 403) {
+      this.signup.set('closed');
+      return;
+    }
+
     if (error.status === 409) {
       const email = this.form.controls.email;
       email.setErrors({ server: 'An account with this email already exists.' });

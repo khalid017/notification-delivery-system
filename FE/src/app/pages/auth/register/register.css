@@ -4,6 +4,20 @@
   max-width: 400px;
 }
 
+.loading {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 4px;
+}
+
+.loading .short {
+  width: 60%;
+}
+
+.closed-text {
+  margin: 4px 0 0;
+}
+
 .label-row {
   display: flex;
   align-items: baseline;

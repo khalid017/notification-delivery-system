@@ -26,7 +26,7 @@ A multi-tenant email notification platform. Third-party apps send emails through
 | 6 | Queue | **One SQS queue + dead-letter queue**. No SNS |
 | 7 | Database | **MongoDB Atlas M0**, in the same AWS region as everything else |
 | 8 | Runtime | **.NET 10** on AWS Lambda (`dotnet10`) |
-| 9 | Infrastructure | **Created manually in the AWS console.** No SAM, no CloudFormation, no CI/CD |
+| 9 | Infrastructure | **First created manually in the AWS console (B6), to learn each resource; then rebuilt as code with Terraform (B7)** in `infra/` at the repo root, with remote state in S3. Terraform owns the resources; Lambda *code* is deployed by the pipeline (Terraform ignores code changes). **CI/CD with GitHub Actions (B8):** CI builds and tests on every push and pull request; CD deploys on every push to `main`, authenticating with a GitHub OIDC role (no AWS keys in GitHub) |
 | 10 | Secrets and config | **Lambda environment variables.** No SSM, no Secrets Manager |
 | 11 | Complexity | **Simple beats clever.** If a choice is between "more robust" and "fewer moving parts", pick fewer parts |
 
@@ -36,7 +36,9 @@ A multi-tenant email notification platform. Third-party apps send emails through
 
 **In scope:** everything in this plan and in `BE-02-details.md`.
 
-**Out of scope (do not build):** more channels (webhook, in-app, SMS), SNS fan-out, cookie sessions, refresh tokens, token revocation, password reset or email verification, SSM or Secrets Manager, infrastructure as code, CI/CD, DLQ alarms or dashboards, rate limiting, templates, HTML email, scheduled sends, search, WebSockets or SSE, Redis, Dockerfile for the API, custom domain. These are discussed as future scope in the interview guide.
+**Abuse protection (in scope since 2026-12-14, user decision):** public sign-up is **closed** in production (the admin creates tenant accounts), and each tenant has **send limits** (10 per minute, 100 per 24 hours) counted in MongoDB, plus API Gateway stage throttling in the deploy. See BE-02 sections 5.2, 5.8 and 8.3.
+
+**Out of scope (do not build):** more channels (webhook, in-app, SMS), SNS fan-out, cookie sessions, refresh tokens, token revocation, password reset or email verification, SSM or Secrets Manager, DLQ alarms or dashboards, general-purpose rate-limiting middleware (token bucket, Redis; described in the interview guide only), invite codes or self-service sign-up, templates, HTML email, scheduled sends, search, WebSockets or SSE, Redis, Dockerfile for the API, custom domain. These are discussed as future scope in the interview guide.
 
 ---
 
@@ -231,3 +233,6 @@ Decisions made during the build that change or refine this plan. Each one is als
 | 2026-11-26 | B4.1 | Notification list and detail live in `NotificationService` (used by both the dashboard and the public API controllers); `DashboardService` holds only the dashboard-only stats. Details in BE-02 Change Log | 6.2 |
 | 2026-11-26 | B4.2 | Api gains `TenantsController` (key regeneration). Regeneration lives in `AuthService`, so `ApiKeyService` stays free of data access. Details in BE-02 Change Log | 6.2 |
 | 2026-11-26 | B4.3 | Api `DTOs/` gains `NotificationListQuery`, the one validated query model shared by the dashboard and public lists. Milestone B4 complete | 6.2 |
+| 2026-12-13 | after F5 | **CI/CD moved into scope** (user decision): GitHub Actions, built after B5 and B6 as milestone B7. CI on every push/PR; CD on push to `main` with auto-deploy; AWS access through a GitHub OIDC role, not access keys. Infrastructure as code stays out of scope | 2, 3 |
+| 2026-12-13 | after F5 | **Infrastructure as code moved into scope** (user decision): **Terraform**, as milestone B7. The AWS setup is done by hand first (B6, for learning), then torn down and recreated from Terraform. CI/CD becomes milestone B8 and runs after B7 | 2, 3 |
+| 2026-12-14 | B4.4, B4.5 | **Abuse protection before deploy** (user decision): public sign-up closed (`Registration__Enabled`, default off; admin creates accounts locally against Atlas) and per-tenant send limits (10/min, 100/24 h, MongoDB count, `429`). API Gateway stage throttling added to the B6 runbook. Rate limiting moved partly into scope; the token-bucket/Redis design stays guide-only | 3 |

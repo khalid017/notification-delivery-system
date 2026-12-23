@@ -26,5 +26,8 @@ public record AuthResponse(string Token, DateTime ExpiresAt, TenantResponse Tena
 /// <summary>Register response. <see cref="ApiKey"/> is shown once and never again.</summary>
 public record RegisterResponse(string Token, DateTime ExpiresAt, TenantResponse Tenant, string ApiKey);
 
+/// <summary><c>GET /api/auth/registration</c>: whether public sign-up is open.</summary>
+public record RegistrationStatusResponse(bool Enabled);
+
 /// <summary>API key regeneration response. <see cref="ApiKey"/> is shown once; the old key no longer works.</summary>
 public record RegenerateResponse(string ApiKey, string ApiKeyPrefix);

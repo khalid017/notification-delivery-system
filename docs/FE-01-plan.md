@@ -179,3 +179,6 @@ The backend milestones B1 to B4 should be done first, so the frontend can run ag
 | 2026-12-13 | F4.2 | Notification detail page built; detail polling hardened (see FE-02 Change Log). Milestone F4 complete | 8 |
 | 2026-12-13 | F5.1 | `core/forms/field-error-message.ts` added (shared form error text) | 6 |
 | 2026-12-13 | F5.2 | API key page done (milestone F5 complete). Dev proxy now matches `/api/` instead of `/api`, so the `/api-key` route is not sent to the backend | 6, 8 |
+| 2026-12-13 | after F5 | CI/CD moved into scope (user decision): the frontend is built, tested and deployed (S3 sync + CloudFront invalidation) by the GitHub Actions pipeline in BE tasks milestone B7, after F6.1 | 8 |
+| 2026-12-13 | after F5 | Infrastructure as code moved into scope (user decision): the S3 bucket, CloudFront distribution, OAC and SPA function are recreated by Terraform in BE milestone B7 after the manual F6.1; CI/CD is BE milestone B8 | 8 |
+| 2026-12-14 | F5.3 | Abuse protection (user decision, BE B4.4/B4.5): public sign-up is closed in production, so Register shows "Sign-up is closed. Contact the administrator to create an account." unless the API reports it open; Send test email shows the `429` send-limit message. Details in FE-02 sections 3.2, 3.7 and 6 | — |

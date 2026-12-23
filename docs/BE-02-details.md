@@ -135,6 +135,9 @@ Use the built-in authentication system with **two schemes**:
 | `Jwt__Secret` | Random string, at least 32 characters |
 | `Jwt__ExpiryMinutes` | Optional, default `60` |
 | `Queue__Url` | The SQS queue URL. **Leave empty locally** |
+| `Registration__Enabled` | Optional, default `false`. Public sign-up. **Leave unset in production** (sign-up closed, the admin creates accounts, section 7). Set `true` locally |
+| `SendLimits__PerMinute` | Optional, default `10`. Per-tenant sends in the last minute (rolling) |
+| `SendLimits__PerDay` | Optional, default `100`. Per-tenant sends in the last 24 hours (rolling) |
 
 **Worker Lambda**
 
@@ -145,6 +148,8 @@ Use the built-in authentication system with **two schemes**:
 | `Email__From` | The SES-verified sender address |
 
 **API, local only** (local mode sends mail itself): `Email__From`, plus AWS credentials and region from your normal AWS profile (`AWS_PROFILE`, `AWS_REGION`).
+
+`SendLimitOptions` (section `SendLimits`, Services, both `[Range(1, 100000)]`) and `RegistrationOptions` (section `Registration`, Api) are bound in the **Api host only** (B4.4, B4.5): the Worker never creates tenants or notifications.
 
 `EmailOptions` (section `Email`, `[Required, EmailAddress] From`) is bound and validated only by hosts that send email, through `AddEmailSender(config)`: the Worker, and the API in local mode. The API Lambda in production never sends email, so it doesn't need `Email__From`. The region for everything is **us-east-1** (decided 2026-11-21).
 
@@ -252,7 +257,7 @@ How every error gets this shape (decided in B1.3):
 | Validation `400` | `ApiBehaviorOptions.InvalidModelStateResponseFactory` (`Validation/ValidationErrorResponse.cs`) |
 | Unhandled exception `500` | `Middleware/ExceptionHandlingMiddleware.cs`, registered first. If the client disconnected (`RequestAborted`), it logs and writes nothing. If the response already started, it rethrows |
 | Bodiless `4xx`: `401`/`403` from the authentication handlers, unknown route `404`, `405`, a controller's `NotFound()` | `SuppressMapClientErrors = true` (so `[ApiController]` doesn't turn them into ProblemDetails) plus `app.UseStatusCodePages(...)` (`Validation/ErrorStatusCodePages.cs`) with fixed messages: "Unauthorized", "Forbidden", "Not found", "Method not allowed" |
-| Errors with a specific message (`409` duplicate email, `401` "Incorrect email or password.", `503` enqueue failure) | The controller returns `ErrorResponse` itself |
+| Errors with a specific message (`409` duplicate email, `401` "Incorrect email or password.", `403` sign-up closed, `429` send limit, `503` enqueue failure) | The controller returns `ErrorResponse` itself |
 
 `fields` details:
 - Keys are camelCase field names. DataAnnotations errors (keyed by property name, `Password`) and JSON errors (keyed by JSON path, `$.password`) are both normalised to `password`. A missing or unreadable body is reported under `body`.
@@ -263,7 +268,8 @@ How every error gets this shape (decided in B1.3):
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| POST | `/auth/register` | none | Body `{ name, email, password }`. Create tenant and API key. Returns `200 RegisterResponse`. Duplicate email (case-insensitive) returns `409` with "An account with this email already exists." |
+| GET | `/auth/registration` | none | Returns `200 { enabled }`: whether public sign-up is open (`Registration__Enabled`). The dashboard shows the form or "Sign-up is closed" (B4.4) |
+| POST | `/auth/register` | none | Body `{ name, email, password }`. Create tenant and API key. Returns `200 RegisterResponse`. **Sign-up closed** returns `403` with "Registration is closed. Contact the administrator to create an account.", checked before the duplicate-email check so a closed endpoint doesn't reveal which emails exist (body validation `400` still comes first, from `[ApiController]`). Duplicate email (case-insensitive) returns `409` with "An account with this email already exists." |
 | POST | `/auth/login` | none | Body `{ email, password }` (both required). Returns `200 AuthResponse`. Wrong credentials return `401` with the message "Incorrect email or password." (same message for unknown email and wrong password) |
 | GET | `/auth/me` | Bearer | Returns `Tenant`. A valid token whose tenant no longer exists returns `401` |
 
@@ -280,13 +286,13 @@ How every error gets this shape (decided in B1.3):
 | GET | `/dashboard/stats` | Bearer | Returns `Stats` |
 | GET | `/dashboard/notifications?status=&page=&pageSize=` | Bearer | Returns `Page<NotificationItem>`, newest first. `status` is optional |
 | GET | `/dashboard/notifications/{id}` | Bearer | Returns `NotificationDetail`. Unknown id or another tenant's id returns `404` |
-| POST | `/dashboard/test-email` | Bearer | Body `SendRequest`. Returns `202 SendResponse`. Sends as the logged-in tenant, through the same `NotificationService.CreateAsync` as the public `POST /notifications`, with the same `503` message when it can't be queued |
+| POST | `/dashboard/test-email` | Bearer | Body `SendRequest`. Returns `202 SendResponse`. Sends as the logged-in tenant, through the same `NotificationService.CreateAsync` as the public `POST /notifications`, so it **counts towards the same send limits** (`429`) and has the same `503` message when it can't be queued |
 
 ### 5.5 Public API
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| POST | `/notifications` | API key | Body `SendRequest`. Returns `202 SendResponse` |
+| POST | `/notifications` | API key | Body `SendRequest`. Returns `202 SendResponse`. Over a send limit returns `429` (section 5.8). Saved but not queued returns `503` |
 | GET | `/notifications?status=&page=&pageSize=` | API key | Returns `Page<NotificationItem>` for the key's tenant, newest first. Same query parameters and validation as the dashboard list (`status` optional) |
 | GET | `/notifications/{id}` | API key | Returns `NotificationDetail`. Unknown id or another tenant's id returns `404` |
 
@@ -311,6 +317,18 @@ How every error gets this shape (decided in B1.3):
 | `pageSize` | Default 10, minimum 1 (`400` below that). Larger values are capped at 100, not rejected, and the response's `pageSize` shows the value used |
 
 Every notification query filters by the authenticated `tenantId`. A notification id belonging to another tenant returns `404`, not `403`. The tenant id always comes from the credential (`User.GetTenantId()`, the JWT claim or the API key lookup), never from the body, query or route. Delivery logs are read by `notificationId` only after the tenant-scoped notification lookup succeeded (a tenant filter on the logs query was considered and not added, B4.3).
+
+### 5.8 Send limits (B4.5)
+
+Each tenant may create at most **10 notifications per minute** and **100 per 24 hours** (`SendLimits__PerMinute`, `SendLimits__PerDay`). Both windows are rolling. Both send endpoints (`POST /notifications` and `POST /dashboard/test-email`) go through `NotificationService.CreateAsync`, which checks the limits **before** inserting:
+
+1. Count the tenant's notifications with `createdAt >= now - 1 minute` (`INotificationDataAccess.CountCreatedSinceAsync`, covered by the `{ tenantId: 1, createdAt: -1 }` index). At or over the limit → `429` "Sending limit reached: 10 emails per minute. Try again later."
+2. The same for `now - 24 hours` → `429` "Sending limit reached: 100 emails per 24 hours. Try again later."
+3. A rejected request stores nothing and queues nothing.
+
+`CreateAsync` returns `CreateNotificationResult(Outcome, Notification?, Error?)` with `CreateNotificationOutcome` = `Queued | LimitReached | EnqueueFailed`. One helper, `NotificationsController.ToSendResponse`, maps it to `202` / `429` / `503` for both controllers. No `Retry-After` header.
+
+**Why the count lives in MongoDB:** the API runs as Lambda, with many instances and no shared memory, so an in-memory limiter (ASP.NET Core `RateLimiter`) would count per instance. Counting the tenant's own notifications gives one shared count with no new collection. **Known trade-off:** count-then-insert isn't atomic, so a burst of concurrent requests can go slightly over a limit. That's acceptable, because the goal is cost control, not exact metering. The infrastructure-level guard is API Gateway throttling (section 8.3).
 
 ---
 
@@ -396,6 +414,10 @@ Callers:
 2. **API:** `dotnet run --project src/NotificationPlatform.Api`. Keep local settings in `appsettings.Development.json` (git-ignored) or .NET user-secrets: `Mongo__ConnectionString=mongodb://localhost:27017`, `Mongo__Database`, `Jwt__Secret`, `Email__From`, and no `Queue__Url`. Use a fixed local port, for example 5080, that the frontend's dev proxy points to.
 3. **Email locally uses real SES.** You need an AWS profile on your machine (`aws configure`, region `us-east-1`) for an IAM user that can call `ses:SendEmail`. The one used is `notification-local-dev`: no console access, an inline policy allowing only `ses:SendEmail` and `ses:SendRawEmail`, and an access key used only on this machine. While SES is in the sandbox, verify every recipient address you test with. No domain is needed: verify single email addresses (skip the domain step of the SES "Get started" wizard). Mail from a Gmail sender sent through SES may land in spam.
 
+4. **Sign-up locally:** set `"Registration": { "Enabled": true }` in `appsettings.Development.json`, otherwise register returns `403`.
+
+**Creating a tenant account in production (admin only, B4.4).** Production sign-up is closed (`Registration__Enabled` unset). To onboard a tenant, run the API locally with `Registration:Enabled=true` and `Mongo:ConnectionString` set to the **Atlas** connection string, and run the frontend dev server. Register the tenant at `http://localhost:4200/register` (or `POST /api/auth/register`). Then give the tenant their email and password, and the API key from the welcome screen (they can also regenerate it). The account lives in Atlas, so it works on the deployed site straight away: the deployed API only needs the same database, not the same JWT secret. Alternative: set `Registration__Enabled=true` on the Lambda briefly, then remove it.
+
 **Local check:** register through the API (curl or Postman), send a notification with the API key to a verified address, and see it arrive with status `delivered`. To test failure handling, send to an unverified address: SES rejects it, and you should see 3 failed attempts and a final `failed` status.
 
 ---
@@ -435,6 +457,8 @@ Both functions: runtime **.NET 10**, architecture **x86_64**.
 
 Create an **HTTP API** using quick create with the `notification-api` Lambda integration. This creates a `$default` route and a `$default` stage with auto-deploy. Copy the invoke URL host (`xxxx.execute-api.<region>.amazonaws.com`).
 
+**Throttling (added 2026-12-14, B4.5).** On the `$default` stage, set default route throttling to **rate 20 requests/second, burst 40**. This is the outer cost guard for every endpoint, including unauthenticated ones: requests over it get `429` from API Gateway before any Lambda runs. The per-tenant send limits (section 5.8) are the inner guard. Lambda reserved concurrency is not used: new accounts have a low concurrency quota and AWS requires keeping some of it unreserved.
+
 ### 8.4 S3 and CloudFront
 
 The S3 bucket and the CloudFront distribution serve the frontend and route `/api/*` to the backend, so they are described in `FE-02-details.md`, section 10. The backend-specific requirement is the `/api/*` behavior: **all HTTP methods allowed**, cache policy **`CachingDisabled`**, origin request policy **`AllViewerExceptHostHeader`** (this forwards the `Authorization` and `X-API-Key` headers and query strings, while letting API Gateway see its own host).
@@ -453,7 +477,7 @@ Zip the **contents** of each publish folder (the DLLs must be at the root of the
 ### 8.6 Smoke test
 
 1. Open `https://<id>.cloudfront.net/api/health` and check for 200.
-2. Register through the dashboard and confirm you land on the API key screen.
+2. Open `/register` and confirm it says "Sign-up is closed". Create a tenant the admin way (section 7), then log in on the CloudFront site.
 3. Send a test email to a **verified** SES address and confirm it arrives and shows `delivered`.
 4. Call `POST /api/notifications` with the API key using curl or Postman.
 5. Force a failure by sending to an unverified recipient. Confirm 3 failed attempts appear on the detail page, the status becomes `failed`, and the message lands in the DLQ (visible in the SQS console).
@@ -475,7 +499,7 @@ Unit tests live in `NotificationPlatform.Services.Tests` and use mocks of the Se
 | `TokenService` | Token contains the expected claims and expiry. An expired or tampered token fails validation |
 | `AuthService` | Register hashes the password and generates an API key. Duplicate email fails. Login with a wrong password fails. Regenerate saves the new key's hash and prefix and returns the key; a missing tenant returns null |
 | `ApiKeyService` | Generated keys have the `np_` prefix. The hash is deterministic. Two keys differ. Format check accepts generated keys and rejects malformed ones. `Matches` is true only for the key's own hash |
-| `NotificationService` | Creates a `queued` notification and enqueues its id. If enqueue fails, the notification is marked `failed` with the fixed message and null is returned. A request cancelled after the insert still enqueues (non-cancellable token). List caps `pageSize` at 100 and passes the status filter. Details return the attempts; an id not found for the tenant returns null without reading logs |
+| `NotificationService` | Creates a `queued` notification and enqueues its id. If enqueue fails, the notification is marked `failed` with the fixed message and `EnqueueFailed` is returned. Send limits: the rolling windows are `now - 1 min` and `now - 24 h`; at the per-minute or daily limit → `LimitReached` with the message, nothing inserted or enqueued; just under both → queued. A request cancelled after the insert still enqueues (non-cancellable token). List caps `pageSize` at 100 and passes the status filter. Details return the attempts; an id not found for the tenant returns null without reading logs |
 | `DashboardService` | Stats count each status for the tenant |
 | `DeliveryProcessor` | Success on first attempt. Failure then success. Final failure at the last attempt. Nothing to claim (already delivered, duplicate) is skipped without sending. Cancellation after a successful send still records it. Uses a hand-written `FakeEmailSender` |
 
@@ -515,7 +539,7 @@ Decisions made during the build that change or refine this specification. Each o
 | 2026-11-18 | B3.1 | Second notifications index is `{ tenantId: 1, status: 1, createdAt: -1 }` (ESR) instead of `{ tenantId: 1, status: 1 }`. Matches interview guide §19 | 4 |
 | 2026-11-18 | B3.1 | `DeliveryResult(Outcome, Error)` with `DeliveryOutcome` enum, `DeliveryProcessor.MaxAttempts = 3`. Failure bookkeeping also uses `CancellationToken.None`; a cancelled send is not recorded as a failed attempt. Processor registered in B3.2. DALs take `updatedAt` from `TimeProvider` | 6.3, 6.4, 9 |
 | 2026-11-21 | B3.2 | `AddIntegrations(config)` replaced by per-adapter `AddEmailSender(config)` (now) and `AddSqsQueue(config)` (B5.1), so the production API Lambda doesn't need `Email__From`. `EmailOptions` bound only where email is sent. New `AddDelivery()` registers `DeliveryProcessor`. Region us-east-1 | 3, 6.2, 6.3, 6.5 |
-| 2026-11-21 | B3.2 | `NotificationService.CreateAsync` returns the notification or null (enqueue failed). Request token only on the insert, `CancellationToken.None` for the enqueue and the failure update. `lastError` and the 503 use fixed messages, never exception details | 1.3, 6.2, 9 |
+| 2026-11-21 | B3.2 | `NotificationService.CreateAsync` returns the notification or null (enqueue failed; replaced by `CreateNotificationResult` in B4.5). Request token only on the insert, `CancellationToken.None` for the enqueue and the failure update. `lastError` and the 503 use fixed messages, never exception details | 1.3, 6.2, 9 |
 | 2026-11-21 | B3.2 | Local worker: 5-second retry delay, one notification at a time, unexpected errors logged without stopping the worker | 1.5, 6.4 |
 | 2026-11-21 | B3.2 | SES set up early (B6.1 step 3): email-address identities, no domain. Local IAM user `notification-local-dev` limited to `ses:SendEmail`/`ses:SendRawEmail` | 7, 8.1 |
 | 2026-11-26 | B4.1 | Read logic split: `NotificationService` gets `ListAsync` and `GetDetailsAsync` (shared with the public API in B4.3); `DashboardService` keeps only `GetStatsAsync` (four counts in parallel). New `PagedResult<T>`, `NotificationDetails`, `NotificationStats` | 6.2, 9 |
@@ -524,3 +548,5 @@ Decisions made during the build that change or refine this specification. Each o
 | 2026-11-26 | B4.2 | `POST /api/dashboard/test-email` reuses `NotificationService.CreateAsync`; the 503 message is one shared constant (`NotificationsController.EnqueueFailedMessage`) | 5.4 |
 | 2026-11-26 | B4.3 | Public `GET /notifications` also accepts the `status` filter (user decision). Both lists bind one validated query model, `NotificationListQuery` (record with defaults). Delivery-log reads stay by `notificationId` only, behind the tenant-checked lookup (user decision) | 5.5, 5.7 |
 | 2026-11-26 | B4.3 | Two-tenant isolation verified on every endpoint (lists, details, stats, `me`): each tenant sees only its own data, the other's ids return `404` | 5.7 |
+| 2026-12-14 | B4.4 | **Sign-up closed** (user decision, to stop strangers running up AWS costs): `RegistrationOptions.Enabled` (Api, default `false`). `POST /auth/register` → `403` when closed, checked before the duplicate-email check. New `GET /auth/registration` → `{ enabled }`. The admin creates accounts by running the API locally against Atlas | 3, 5.1, 5.2, 7 |
+| 2026-12-14 | B4.5 | **Per-tenant send limits** (user decision): 10/min and 100/24 h, rolling, counted in MongoDB (`CountCreatedSinceAsync`) before the insert; `429` from both send endpoints. `CreateAsync` returns `CreateNotificationResult` (`Queued`/`LimitReached`/`EnqueueFailed`) instead of notification-or-null; `NotificationsController.ToSendResponse` maps it for both controllers. API Gateway stage throttling (20 rps, burst 40) added to the runbook as the outer guard. The ideal distributed design (token-bucket middleware + Redis) is in the interview guide only | 3, 5.4, 5.5, 5.8, 8.3, 9 |

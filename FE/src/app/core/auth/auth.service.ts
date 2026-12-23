@@ -3,7 +3,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 
-import { AuthResponse, RegisterResponse, Tenant } from '../models/auth.models';
+import { AuthResponse, RegisterResponse, RegistrationStatus, Tenant } from '../models/auth.models';
 import { isTokenExpired } from './jwt.util';
 
 const TOKEN_KEY = 'np_token';
@@ -29,6 +29,11 @@ export class AuthService {
     return this.http
       .post<AuthResponse>('/api/auth/login', { email, password })
       .pipe(tap((response) => this.startSession(response)));
+  }
+
+  /** Whether public sign-up is open (GET /api/auth/registration). Closed in production; the admin creates accounts. */
+  registrationStatus(): Observable<RegistrationStatus> {
+    return this.http.get<RegistrationStatus>('/api/auth/registration');
   }
 
   register(name: string, email: string, password: string): Observable<RegisterResponse> {

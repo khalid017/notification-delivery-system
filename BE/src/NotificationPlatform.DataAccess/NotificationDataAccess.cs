@@ -76,4 +76,10 @@ internal sealed class NotificationDataAccess(MongoContext context, TimeProvider 
         await Collection.CountDocumentsAsync(
             notification => notification.TenantId == tenantId && notification.Status == status,
             cancellationToken: cancellationToken);
+
+    // Covered by the { tenantId: 1, createdAt: -1 } index: an equality match plus a range on createdAt.
+    public async Task<long> CountCreatedSinceAsync(string tenantId, DateTime since, CancellationToken cancellationToken = default) =>
+        await Collection.CountDocumentsAsync(
+            notification => notification.TenantId == tenantId && notification.CreatedAt >= since,
+            cancellationToken: cancellationToken);
 }

@@ -97,6 +97,11 @@ Centered card, 400px wide, on `--color-bg`. Above the card: the wordmark with th
 ### 3.2 Register (`/register`)
 
 Same layout as Login.
+- **Sign-up status first (F5.3, 2026-12-14).** Production sign-up is closed (BE-02 section 5.2). On load the page calls `GET /api/auth/registration` (`AuthService.registrationStatus()`, public in the interceptor) and shows one of three states (`signup` signal):
+  - `loading`: the card title and two skeleton lines;
+  - `closed`: title "Sign-up is closed" and the line "Contact the administrator to create an account." (no form), plus the usual "Already have an account? Log in";
+  - `open`: the form below.
+  If the status call fails, the form shows anyway, because a closed API still answers the submit with `403`. A `403` from register switches the page to `closed`.
 - Card title "Create your account". Fields: **Business name** (placeholder "Acme Corp"), **Email** (placeholder "name@company.com"), **Password** (hint "Min. 8 chars" on the right of the label, and an eye icon button to show or hide the password). Full-width primary button "Create account". Below: "Already have an account? Log in".
 - Validation: name required (max 100), email required and valid (max 254), password at least 8 characters (max 100). The limits mirror the API's (BE-02 section 5.7), so most mistakes never cost a round trip. A name of only spaces passes the client check and comes back as a `400` on `name`.
 - Server errors: `409` shows "An account with this email already exists." under the email field. A `400` with `fields` maps each message onto the matching field (`core/forms/apply-field-errors.ts`: `setErrors({ server: message })` + touched; messages matching no field go to the danger box). Anything else shows the generic danger box. Editing a field clears its server error (the validators re-run and replace it).
@@ -150,7 +155,7 @@ Centered card (no main layout), same as the Stitch design.
 - Title "Send test email". A white card (max width 560px) with the form: **To**, **Subject**, **Message** (multi-line, 6 rows), and a primary "Send" button ("Sending…" while submitting).
 - Validation like the API: To must be a valid email (max 254), Subject required (max 200), Message required (max 10,000). The Message control is named `body`, so the API's `400 fields.body` maps onto it directly.
 - **Success:** a dismissible green banner above the card: "Queued. View it in Notifications" with "Notifications" as a link to `/notifications`. Then reset the form (back to empty and untouched, so no red errors) and focus **To**, ready for the next send.
-- **Errors:** `400` field errors map onto fields. A `503` shows a red banner "Couldn't queue the email. Try again." Other errors show the generic danger banner, "Couldn't reach the server. Try again.". On any error the typed values are kept.
+- **Errors:** `400` field errors map onto fields. A `429` (send limit reached, BE-02 section 5.8) shows the API's own message in the red banner, for example "Sending limit reached: 10 emails per minute. Try again later." (fallback "Sending limit reached. Try again later."). A `503` shows a red banner "Couldn't queue the email. Try again." Other errors show the generic danger banner, "Couldn't reach the server. Try again.". On any error the typed values are kept.
 - **Removed from the Stitch draft:** the "Test Suite > Dispatcher v2.4" breadcrumb.
 
 ### 3.8 API key (`/api-key`)
@@ -429,6 +434,8 @@ export const routes: Routes = [
 | Validation `400` | Map `fields` to form fields. Unmapped message goes in a danger box |
 | `404` on detail | "Notification not found" card |
 | `409` on register | Email field error |
+| `403` on register | Switch to the "Sign-up is closed" card |
+| `429` on send | Red banner with the API's limit message |
 | `503` on send | Red banner "Couldn't queue the email. Try again." |
 | Network failure or `5xx` | Danger box with the generic message. List and detail pages offer "Retry" |
 | Empty data | A short title and one hint line, never a blank card |
@@ -502,7 +509,7 @@ Done manually in the AWS console, after the backend is deployed (`BE-02-details.
 
 Because the dashboard and the API share the CloudFront domain, no CORS setup is needed.
 
-**Smoke test:** open the CloudFront URL, check the login page loads, refresh on `/notifications` (the SPA rewrite), register, copy the key, send a test email to a verified address, and watch it reach `delivered` in the dashboard.
+**Smoke test:** open the CloudFront URL, check the login page loads, check `/register` shows "Sign-up is closed", refresh on `/notifications` (the SPA rewrite), log in with an admin-created account (BE-02 section 7), send a test email to a verified address, and watch it reach `delivered` in the dashboard.
 
 ## 11. Change Log
 
@@ -520,3 +527,4 @@ Because the dashboard and the API share the CloudFront domain, no CORS setup is 
 | 2026-12-13 | F4.2 | Detail polling hardened: `catchError` per request (404 → `NOT_FOUND` sentinel that stops polling; first-load failure → error box with Retry; a later failed poll keeps the data), Retry through a `reload` signal. Back link returns to the list with its filter when coming from it. Attempt badges read "Success"/"Failed". Times formatted in `computed()` view models | 3.6, 5.4 |
 | 2026-12-13 | F5.1 | `core/forms/field-error-message.ts` shared by Register and Send test email. Send test email: `body` control name for direct `400` mapping, focus on To after a successful send, values kept on error, generic error text as on the auth pages | 3.7, 5.5 |
 | 2026-12-13 | F5.2 | API key page, `TenantService` and `confirm-dialog` built. The tenant prefix in `AuthService` is updated as soon as regeneration succeeds (the reveal card is shown until Done), so no page shows the dead prefix. **Dev proxy key changed from `/api` to `/api/`**: the bare prefix also matched the `/api-key` route, so a reload there went to the backend | 3.8, 4, 7 |
+| 2026-12-14 | F5.3 | Sign-up closed in production (user decision, BE B4.4): Register first calls `GET /api/auth/registration` and shows loading / closed ("Sign-up is closed. Contact the administrator to create an account.") / the form; a `403` also switches to closed; a failed status check falls back to the form. Send test email shows the API message on `429` (BE B4.5 send limits). Smoke test logs in with an admin-created account | 3.2, 3.7, 6, 10 |

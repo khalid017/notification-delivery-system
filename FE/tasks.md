@@ -67,8 +67,16 @@ The project already exists in this folder (Angular 20, project name `portal`). D
   `TenantService`, `confirm-dialog` on the native `<dialog>`, the regenerate flow using `api-key-reveal`, masked key and quick start snippet (FE-02 sections 3.8 and 4).
   *Done when:* regenerating shows the new key once, the masked prefix updates after "Done", and the old key no longer works against the API.
 
+- [x] **F5.3 Closed sign-up screen and limit messages**
+  Added 2026-12-14 (with BE B4.4 and B4.5). Register checks `GET /api/auth/registration`: loading skeleton, then the form (open) or "Sign-up is closed. Contact the administrator to create an account." (closed, also after a `403`). Send test email shows the API's `429` message (FE-02 sections 3.2 and 3.7).
+  *Done when:* with sign-up closed the register page shows the closed card and no form, with it open the form works, and a test email over the limit shows the limit message.
+
 ## F6. Deploy (manual, AWS console)
 
 - [ ] **F6.1 S3 and CloudFront**
   `ng build`, private S3 bucket, the SPA rewrite function, and the CloudFront distribution with the `/api/*` behaviour (FE-02 section 10). Done together with BE task B6.3.
-  *Done when:* the CloudFront URL serves the dashboard, a refresh on `/notifications` works, and the full flow (register, send, watch it reach `delivered`) works against the deployed API.
+  *Done when:* the CloudFront URL serves the dashboard, a refresh on `/notifications` works, and the full flow (log in with an admin-created account, send, watch it reach `delivered`) works against the deployed API. `/register` shows "Sign-up is closed".
+
+## F7. CI/CD
+
+Built in BE tasks milestone **B8** (one pipeline for the whole repo; the S3 bucket and CloudFront are defined in Terraform in BE milestone B7): CI runs `npm ci`, `ng build` and `ng test` on every push and pull request; CD builds the dashboard, syncs it to S3 and invalidates CloudFront on every push to `main`.

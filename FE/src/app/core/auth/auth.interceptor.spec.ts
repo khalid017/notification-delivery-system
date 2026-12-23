@@ -37,12 +37,13 @@ describe('authInterceptor', () => {
     request.flush({});
   });
 
-  it('does not add it to login, register or other hosts', () => {
+  it('does not add it to login, register, the sign-up check or other hosts', () => {
     client.post('/api/auth/login', {}).subscribe();
     client.post('/api/auth/register', {}).subscribe();
+    client.get('/api/auth/registration').subscribe();
     client.get('https://example.com/data').subscribe();
 
-    for (const url of ['/api/auth/login', '/api/auth/register', 'https://example.com/data']) {
+    for (const url of ['/api/auth/login', '/api/auth/register', '/api/auth/registration', 'https://example.com/data']) {
       const request = http.expectOne(url);
       expect(request.request.headers.has('Authorization')).withContext(url).toBeFalse();
       request.flush({});

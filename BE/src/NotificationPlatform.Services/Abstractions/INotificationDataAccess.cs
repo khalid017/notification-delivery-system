@@ -27,4 +27,7 @@ public interface INotificationDataAccess
         string tenantId, string? status, int page, int pageSize, CancellationToken cancellationToken = default);
 
     Task<long> CountByStatusAsync(string tenantId, string status, CancellationToken cancellationToken = default);
+
+    /// <summary>How many notifications the tenant created at or after <paramref name="since"/> (UTC). Used for the send limits.</summary>
+    Task<long> CountCreatedSinceAsync(string tenantId, DateTime since, CancellationToken cancellationToken = default);
 }

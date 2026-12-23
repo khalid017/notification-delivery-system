@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NotificationPlatform.Domain.Constants;
 using NotificationPlatform.Domain.DomainModels;
 using NotificationPlatform.Services.Abstractions;
@@ -21,7 +22,14 @@ public class NotificationServiceTests
     public NotificationServiceTests()
     {
         _service = new NotificationService(
-            _notifications, _deliveryLogs, _queue, new TestTimeProvider(Now), NullLogger<NotificationService>.Instance);
+            _notifications,
+            _deliveryLogs,
+            _queue,
+            new TestTimeProvider(Now),
+            Options.Create(new SendLimitOptions { PerMinute = 10, PerDay = 100 }),
+            NullLogger<NotificationService>.Instance);
+
+        // Under both limits unless a test says otherwise (NSubstitute returns 0 for unconfigured counts).
 
         // Inserts set an id, like the real data access.
         _notifications.InsertAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>())
@@ -35,8 +43,10 @@ public class NotificationServiceTests
     [Fact]
     public async Task Create_SavesQueuedNotificationAndEnqueuesItsId()
     {
-        var notification = await _service.CreateAsync("tenant-1", "  user@example.com ", "Hello", "Body");
+        var result = await _service.CreateAsync("tenant-1", "  user@example.com ", "Hello", "Body");
 
+        Assert.Equal(CreateNotificationOutcome.Queued, result.Outcome);
+        var notification = result.Notification;
         Assert.NotNull(notification);
         Assert.Equal(NotificationId, notification.Id);
         Assert.Equal("tenant-1", notification.TenantId);
@@ -51,14 +61,15 @@ public class NotificationServiceTests
     }
 
     [Fact]
-    public async Task Create_WhenEnqueueFails_MarksFailedAndReturnsNull()
+    public async Task Create_WhenEnqueueFails_MarksFailedAndReturnsEnqueueFailed()
     {
         _queue.EnqueueAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException("SQS is unavailable (internal details)"));
 
-        var notification = await _service.CreateAsync("tenant-1", "user@example.com", "Hello", "Body");
+        var result = await _service.CreateAsync("tenant-1", "user@example.com", "Hello", "Body");
 
-        Assert.Null(notification);
+        Assert.Equal(CreateNotificationOutcome.EnqueueFailed, result.Outcome);
+        Assert.Null(result.Notification);
         await _notifications.Received(1).UpdateStatusAsync(
             NotificationId, NotificationStatus.Failed, NotificationService.EnqueueFailedError, null, Arg.Any<CancellationToken>());
     }
@@ -75,11 +86,64 @@ public class NotificationServiceTests
                 return Task.CompletedTask;
             });
 
-        var notification = await _service.CreateAsync("tenant-1", "user@example.com", "Hello", "Body", request.Token);
+        var result = await _service.CreateAsync("tenant-1", "user@example.com", "Hello", "Body", request.Token);
 
-        Assert.NotNull(notification);
+        Assert.Equal(CreateNotificationOutcome.Queued, result.Outcome);
         await _queue.Received(1).EnqueueAsync(
             NotificationId, Arg.Is<CancellationToken>(token => !token.CanBeCanceled));
+    }
+
+    [Fact]
+    public async Task Create_ChecksRollingMinuteAndDayWindows()
+    {
+        await _service.CreateAsync("tenant-1", "user@example.com", "Hello", "Body");
+
+        await _notifications.Received(1).CountCreatedSinceAsync("tenant-1", Now.UtcDateTime.AddMinutes(-1), Arg.Any<CancellationToken>());
+        await _notifications.Received(1).CountCreatedSinceAsync("tenant-1", Now.UtcDateTime.AddHours(-24), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Create_WhenPerMinuteLimitReached_ReturnsLimitReachedWithoutSaving()
+    {
+        _notifications.CountCreatedSinceAsync("tenant-1", Now.UtcDateTime.AddMinutes(-1), Arg.Any<CancellationToken>())
+            .Returns(10L);
+
+        var result = await _service.CreateAsync("tenant-1", "user@example.com", "Hello", "Body");
+
+        Assert.Equal(CreateNotificationOutcome.LimitReached, result.Outcome);
+        Assert.Null(result.Notification);
+        Assert.Equal("Sending limit reached: 10 emails per minute. Try again later.", result.Error);
+        await _notifications.DidNotReceiveWithAnyArgs().InsertAsync(default!, default);
+        await _queue.DidNotReceiveWithAnyArgs().EnqueueAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task Create_WhenDailyLimitReached_ReturnsLimitReachedWithoutSaving()
+    {
+        _notifications.CountCreatedSinceAsync("tenant-1", Now.UtcDateTime.AddMinutes(-1), Arg.Any<CancellationToken>())
+            .Returns(0L);
+        _notifications.CountCreatedSinceAsync("tenant-1", Now.UtcDateTime.AddHours(-24), Arg.Any<CancellationToken>())
+            .Returns(100L);
+
+        var result = await _service.CreateAsync("tenant-1", "user@example.com", "Hello", "Body");
+
+        Assert.Equal(CreateNotificationOutcome.LimitReached, result.Outcome);
+        Assert.Equal("Sending limit reached: 100 emails per 24 hours. Try again later.", result.Error);
+        await _notifications.DidNotReceiveWithAnyArgs().InsertAsync(default!, default);
+        await _queue.DidNotReceiveWithAnyArgs().EnqueueAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task Create_JustUnderBothLimits_Queues()
+    {
+        _notifications.CountCreatedSinceAsync("tenant-1", Now.UtcDateTime.AddMinutes(-1), Arg.Any<CancellationToken>())
+            .Returns(9L);
+        _notifications.CountCreatedSinceAsync("tenant-1", Now.UtcDateTime.AddHours(-24), Arg.Any<CancellationToken>())
+            .Returns(99L);
+
+        var result = await _service.CreateAsync("tenant-1", "user@example.com", "Hello", "Body");
+
+        Assert.Equal(CreateNotificationOutcome.Queued, result.Outcome);
     }
 
     [Fact]

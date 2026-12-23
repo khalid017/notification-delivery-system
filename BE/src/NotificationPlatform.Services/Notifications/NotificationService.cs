@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NotificationPlatform.Domain.Constants;
 using NotificationPlatform.Domain.DomainModels;
 using NotificationPlatform.Services.Abstractions;
@@ -14,6 +15,7 @@ public class NotificationService(
     IDeliveryLogDataAccess deliveryLogs,
     INotificationQueue queue,
     TimeProvider time,
+    IOptions<SendLimitOptions> sendLimits,
     ILogger<NotificationService> logger)
 {
     /// <summary>Stored as <c>lastError</c>. Tenants see it, so it never contains the exception's details.</summary>
@@ -23,13 +25,23 @@ public class NotificationService(
     public const int MaxPageSize = 100;
 
     /// <summary>
-    /// Saves the notification as <c>queued</c> and enqueues its id. Returns null when it was saved but
-    /// couldn't be enqueued; it is then marked <c>failed</c> (the controller returns 503).
+    /// Checks the tenant's send limits, saves the notification as <c>queued</c> and enqueues its id.
+    /// <list type="bullet">
+    /// <item><c>LimitReached</c>: over a limit, nothing saved (the controller returns 429).</item>
+    /// <item><c>EnqueueFailed</c>: saved but not queued, so it is marked <c>failed</c> (the controller returns 503).</item>
+    /// </list>
     /// </summary>
-    public async Task<Notification?> CreateAsync(
+    public async Task<CreateNotificationResult> CreateAsync(
         string tenantId, string to, string subject, string body, CancellationToken cancellationToken = default)
     {
         var now = time.GetUtcNow().UtcDateTime;
+
+        var limitError = await CheckSendLimitsAsync(tenantId, now, cancellationToken);
+        if (limitError is not null)
+        {
+            return new CreateNotificationResult(CreateNotificationOutcome.LimitReached, Error: limitError);
+        }
+
         var notification = new Notification
         {
             TenantId = tenantId,
@@ -49,7 +61,7 @@ public class NotificationService(
         {
             // Not cancellable: once saved, the notification must be queued or marked failed, never left "queued" forever.
             await queue.EnqueueAsync(notification.Id, CancellationToken.None);
-            return notification;
+            return new CreateNotificationResult(CreateNotificationOutcome.Queued, notification);
         }
         catch (Exception exception)
         {
@@ -57,8 +69,32 @@ public class NotificationService(
 
             await notifications.UpdateStatusAsync(
                 notification.Id, NotificationStatus.Failed, EnqueueFailedError, deliveredAt: null, CancellationToken.None);
-            return null;
+            return new CreateNotificationResult(CreateNotificationOutcome.EnqueueFailed, Error: EnqueueFailedError);
         }
+    }
+
+    /// <summary>
+    /// Returns the message for the first limit reached, or null when the tenant may send. Counts the tenant's own
+    /// notifications in MongoDB, so every API instance (Lambda) sees the same numbers. Count-then-insert isn't
+    /// atomic: a burst of concurrent requests can go slightly over a limit, which is fine for cost control.
+    /// </summary>
+    private async Task<string?> CheckSendLimitsAsync(string tenantId, DateTime now, CancellationToken cancellationToken)
+    {
+        var limits = sendLimits.Value;
+
+        var lastMinute = await notifications.CountCreatedSinceAsync(tenantId, now.AddMinutes(-1), cancellationToken);
+        if (lastMinute >= limits.PerMinute)
+        {
+            return $"Sending limit reached: {limits.PerMinute} emails per minute. Try again later.";
+        }
+
+        var lastDay = await notifications.CountCreatedSinceAsync(tenantId, now.AddHours(-24), cancellationToken);
+        if (lastDay >= limits.PerDay)
+        {
+            return $"Sending limit reached: {limits.PerDay} emails per 24 hours. Try again later.";
+        }
+
+        return null;
     }
 
     /// <summary>One page of the tenant's notifications, newest first. <c>pageSize</c> is capped at <see cref="MaxPageSize"/>.</summary>

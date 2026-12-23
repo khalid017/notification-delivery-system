@@ -18,6 +18,7 @@ const REQUIRED_TEXT: Record<Field, string> = {
 };
 const QUEUE_FAILED = "Couldn't queue the email. Try again.";
 const GENERIC_ERROR = "Couldn't reach the server. Try again.";
+const LIMIT_REACHED = 'Sending limit reached. Try again later.';
 
 /** Sends an email as the logged-in tenant (POST /api/dashboard/test-email), no API key needed. */
 @Component({
@@ -86,6 +87,12 @@ export class SendTestEmail {
       if (unmatched.length > 0 || !body?.fields) {
         this.error.set(unmatched[0] ?? body?.error ?? GENERIC_ERROR);
       }
+      return;
+    }
+
+    // 429: a send limit was reached. The API's message names the limit (e.g. "10 emails per minute").
+    if (error.status === 429) {
+      this.error.set((error.error as ApiError | null)?.error ?? LIMIT_REACHED);
       return;
     }
 

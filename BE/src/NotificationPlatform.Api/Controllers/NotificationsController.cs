@@ -18,18 +18,26 @@ public class NotificationsController(NotificationService notificationService) : 
     [HttpPost]
     public async Task<IActionResult> Send(SendRequest request, CancellationToken cancellationToken)
     {
-        var notification = await notificationService.CreateAsync(
+        var result = await notificationService.CreateAsync(
             User.GetTenantId(), request.To, request.Subject, request.Body, cancellationToken);
 
-        if (notification is null)
-        {
-            return StatusCode(
-                StatusCodes.Status503ServiceUnavailable,
-                new ErrorResponse(EnqueueFailedMessage));
-        }
-
-        return Accepted(new SendResponse(notification.Id, notification.Status));
+        return ToSendResponse(this, result);
     }
+
+    /// <summary>
+    /// The HTTP response for a send: 202 queued, 429 over a send limit, 503 saved but not queued.
+    /// Shared with the dashboard's test email so the two endpoints can't drift apart.
+    /// </summary>
+    public static IActionResult ToSendResponse(ControllerBase controller, CreateNotificationResult result) =>
+        result.Outcome switch
+        {
+            CreateNotificationOutcome.Queued =>
+                controller.Accepted(new SendResponse(result.Notification!.Id, result.Notification.Status)),
+            CreateNotificationOutcome.LimitReached =>
+                controller.StatusCode(StatusCodes.Status429TooManyRequests, new ErrorResponse(result.Error!)),
+            _ =>
+                controller.StatusCode(StatusCodes.Status503ServiceUnavailable, new ErrorResponse(EnqueueFailedMessage)),
+        };
 
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] NotificationListQuery query, CancellationToken cancellationToken)

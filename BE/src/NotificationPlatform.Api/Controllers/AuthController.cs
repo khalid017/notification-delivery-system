@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using NotificationPlatform.Api.Auth;
 using NotificationPlatform.Api.DTOs;
 using NotificationPlatform.Services.Auth;
@@ -8,11 +9,21 @@ namespace NotificationPlatform.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
-public class AuthController(AuthService authService) : ControllerBase
+public class AuthController(AuthService authService, IOptions<RegistrationOptions> registration) : ControllerBase
 {
+    /// <summary>Whether public sign-up is open, so the dashboard can show the form or the "contact the administrator" message.</summary>
+    [HttpGet("registration")]
+    public IActionResult Registration() => Ok(new RegistrationStatusResponse(registration.Value.Enabled));
+
     [HttpPost("register")]
     public async Task<IActionResult> Register(RegisterRequest request, CancellationToken cancellationToken)
     {
+        // Checked before the service call: a closed sign-up also stops revealing which emails exist (409).
+        if (!registration.Value.Enabled)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ErrorResponse(RegistrationOptions.ClosedMessage));
+        }
+
         var registered = await authService.RegisterAsync(request.Name, request.Email, request.Password, cancellationToken);
 
         if (registered is null)

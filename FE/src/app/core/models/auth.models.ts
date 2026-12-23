@@ -18,6 +18,11 @@ export interface RegisterResponse extends AuthResponse {
   apiKey: string;
 }
 
+/** GET /api/auth/registration. */
+export interface RegistrationStatus {
+  enabled: boolean;
+}
+
 export interface LoginRequest {
   email: string;
   password: string;

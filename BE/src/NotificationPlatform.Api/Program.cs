@@ -10,6 +10,7 @@ using NotificationPlatform.Integrations;
 using NotificationPlatform.Services;
 using NotificationPlatform.Services.Abstractions;
 using NotificationPlatform.Services.Auth;
+using NotificationPlatform.Services.Notifications;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -24,6 +25,15 @@ builder.Services.AddOptions<JwtOptions>()
     .Bind(builder.Configuration.GetSection(JwtOptions.SectionName))
     .ValidateDataAnnotations()
     .ValidateOnStart();
+
+// Per-tenant send limits (B4.5) and the public sign-up switch (B4.4, off unless configured).
+// API-only settings: the Worker never creates notifications or tenants.
+builder.Services.AddOptions<SendLimitOptions>()
+    .Bind(builder.Configuration.GetSection(SendLimitOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddOptions<RegistrationOptions>()
+    .Bind(builder.Configuration.GetSection(RegistrationOptions.SectionName));
 
 // Authentication. "Bearer" (dashboard JWT) is the default scheme, used by plain [Authorize].
 // "ApiKey" (third-party apps, X-API-Key header) is opted into per endpoint.

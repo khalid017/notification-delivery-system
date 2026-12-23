@@ -71,4 +71,15 @@ describe('AuthService', () => {
     expect(auth.tenant()?.name).toBe('Acme Inc');
     expect(auth.pendingApiKey()).toBe('np_secret-key');
   });
+
+  it('registrationStatus() asks the API whether sign-up is open', () => {
+    let enabled: boolean | undefined;
+    auth.registrationStatus().subscribe((status) => (enabled = status.enabled));
+
+    const request = http.expectOne('/api/auth/registration');
+    expect(request.request.method).toBe('GET');
+    request.flush({ enabled: false });
+
+    expect(enabled).toBeFalse();
+  });
 });
