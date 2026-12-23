@@ -76,7 +76,7 @@ Specs: `docs/BE-01-plan.md` (what and order) and `docs/BE-02-details.md` (how). 
   `SqsNotificationQueue` and the `Program.cs` switch: SQS when `Queue__Url` is set, otherwise the local queue.
   *Done when:* it builds and local mode still works. Real behaviour is verified in B6.
 
-- [ ] **B5.2 Worker Lambda**
+- [x] **B5.2 Worker Lambda**
   `Worker/Function.cs`: service provider built once, reads `ApproximateReceiveCount` as the attempt number, calls `DeliveryProcessor`, throws on `Retry` or `FailedFinal`.
   *Done when:* it builds. Real behaviour is verified in B6.
 

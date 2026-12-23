@@ -73,6 +73,7 @@ A multi-tenant email notification platform. Third-party apps send emails through
 - Small framework packages are also allowed where the `AddXxx()` methods and options need them (none are MongoDB or AWS): Services adds `Microsoft.Extensions.DependencyInjection.Abstractions` and `Microsoft.Extensions.Options`. DataAccess adds `Microsoft.Extensions.Configuration.Abstractions`, `Microsoft.Extensions.Options.ConfigurationExtensions`, `Microsoft.Extensions.Options.DataAnnotations` and `Microsoft.Extensions.Logging.Abstractions`. Integrations adds `Microsoft.Extensions.Configuration.Abstractions`.
 - The solution file is the classic `.sln` format (`dotnet new sln --format sln`), not `.slnx`.
 - The Worker `.csproj` sets `GenerateRuntimeConfigurationFiles`, `AWSProjectType=Lambda` and `CopyLocalLockFileAssemblies`.
+- Worker extras (B5.2): `Amazon.Lambda.Logging.AspNetCore` (synchronous Lambda logger), `Microsoft.Extensions.Configuration.EnvironmentVariables` and `Microsoft.Extensions.DependencyInjection` (10.0.15), because the Worker builds its own configuration and service provider without a host.
 
 ---
 
@@ -237,3 +238,4 @@ Decisions made during the build that change or refine this plan. Each one is als
 | 2026-12-13 | after F5 | **Infrastructure as code moved into scope** (user decision): **Terraform**, as milestone B7. The AWS setup is done by hand first (B6, for learning), then torn down and recreated from Terraform. CI/CD becomes milestone B8 and runs after B7 | 2, 3 |
 | 2026-12-14 | B4.4, B4.5 | **Abuse protection before deploy** (user decision): public sign-up closed (`Registration__Enabled`, default off; admin creates accounts locally against Atlas) and per-tenant send limits (10/min, 100/24 h, MongoDB count, `429`). API Gateway stage throttling added to the B6 runbook. Rate limiting moved partly into scope; the token-bucket/Redis design stays guide-only | 3 |
 | 2026-12-23 | B5.1 | `Integrations/Queue/` holds `QueueOptions` and `SqsNotificationQueue`; Api `.csproj` never publishes `appsettings.Development.json` | 6.2 |
+| 2026-12-23 | B5.2 | Worker gains `Amazon.Lambda.Logging.AspNetCore`, `Microsoft.Extensions.Configuration.EnvironmentVariables` and `Microsoft.Extensions.DependencyInjection`. Milestone B5 complete | 4 |

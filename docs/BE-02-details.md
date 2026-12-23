@@ -53,6 +53,7 @@ CloudFront (one domain)
 - The queue's **maximum receives is 3**, so a message gets 3 attempts. After the third failed receive SQS moves it to the DLQ.
 - The worker reads `ApproximateReceiveCount` from the SQS record and uses it as the attempt number (1, 2, 3).
 - On attempt 3 the processor marks the notification `failed`. The `maxAttempts` constant (3) must match the queue's maximum receives.
+- The SQS trigger must keep **batch size 1**. The handler throws on any failure, which retries the whole batch, so with larger batches one bad message would resend the others. (Larger batches would need `ReportBatchItemFailures`.)
 - Between attempts the message waits for the queue's **visibility timeout (180 seconds)**, so retries are about 3 minutes apart.
 
 ### 1.5 Local mode
@@ -405,7 +406,20 @@ Callers:
 ### 6.5 Api and Worker
 
 - **Api `Program.cs`:** the composition root. Calls `AddServices()` and `AddDataAccess(config)`, configures both authentication schemes, the global exception middleware and the validation error shape, and chooses the queue. With `Queue__Url` empty (local), it calls `AddEmailSender(config)` and `AddDelivery()` and registers `LocalNotificationQueue` (also as `INotificationQueue`) and the `LocalDeliveryWorker` hosted service. Otherwise it calls `AddSqsQueue(config)` (B5.1). It also calls `AddAWSLambdaHosting(LambdaEventSource.HttpApi)`, and kicks off index creation. Pipeline order: `ExceptionHandlingMiddleware` → `UseStatusCodePages` → `UseAuthentication` (B2) → `UseAuthorization` → `MapControllers`. `AddAWSLambdaHosting` is wired from B1.3 (it has no effect under Kestrel). The local port is fixed at **5080** in `Properties/launchSettings.json`.
-- **Worker `Function.cs`:** builds the service provider once in a static constructor (so it is reused between invocations) and exposes `FunctionHandler(SQSEvent, ILambdaContext)`.
+- **Worker `Function.cs`** (B5.2): builds the service provider once, in a `static readonly` field, so it is reused between invocations and the MongoDB and SES clients stay warm. It exposes `FunctionHandler(SQSEvent, ILambdaContext)`.
+  - **Startup:**
+    - configuration from environment variables only (`Mongo__ConnectionString`, `Mongo__Database`, `Email__From`; region and credentials from the Lambda environment);
+    - `AddLogging(builder => builder.AddLambdaLogger())`;
+    - `AddServices()`, `AddDataAccess(config)`, `AddEmailSender(config)`, `AddDelivery()`;
+    - then `IStartupValidator.Validate()`, because `ValidateOnStart()` only runs by itself inside a Generic Host. A missing setting fails the cold start with an options error in CloudWatch instead of failing on the first message.
+  - **Per record:** the body (trimmed) is the notification id. `ApproximateReceiveCount` is the attempt number; if it's missing or not a positive integer, the handler throws and the message is retried. The handler calls `DeliveryProcessor.ProcessAsync(id, attempt, MaxAttempts, token)`, where the token fires 2 seconds before the Lambda timeout (`context.RemainingTime`). A send cut off by the timeout is then cancelled, not recorded as a failed attempt, and SQS redelivers.
+  - **Outcomes:**
+    - `Delivered` (including "nothing to claim", e.g. a duplicate): return normally, and Lambda deletes the message.
+    - `Retry`: log a warning, then throw.
+    - `FailedFinal`: log an error, then throw, so SQS moves the message to the DLQ after the 3rd receive.
+    - The thrown `InvalidOperationException` names the attempt and the id but not the SES error, which is already in the delivery log and the log line.
+    - Unexpected errors (MongoDB down) are not caught, so the message is retried.
+  - **Logging** uses `Amazon.Lambda.Logging.AspNetCore` (`AddLambdaLogger`, a plain `ILoggerProvider` despite its name), not `Microsoft.Extensions.Logging.Console`. The console logger writes on a background thread, and Lambda freezes the environment as soon as the handler returns, so buffered lines can be delayed or lost.
 
 ---
 
@@ -555,3 +569,4 @@ Decisions made during the build that change or refine this specification. Each o
 | 2026-12-14 | B4.4 | **Sign-up closed** (user decision, to stop strangers running up AWS costs): `RegistrationOptions.Enabled` (Api, default `false`). `POST /auth/register` → `403` when closed, checked before the duplicate-email check. New `GET /auth/registration` → `{ enabled }`. The admin creates accounts by running the API locally against Atlas | 3, 5.1, 5.2, 7 |
 | 2026-12-14 | B4.5 | **Per-tenant send limits** (user decision): 10/min and 100/24 h, rolling, counted in MongoDB (`CountCreatedSinceAsync`) before the insert; `429` from both send endpoints. `CreateAsync` returns `CreateNotificationResult` (`Queued`/`LimitReached`/`EnqueueFailed`) instead of notification-or-null; `NotificationsController.ToSendResponse` maps it for both controllers. API Gateway stage throttling (20 rps, burst 40) added to the runbook as the outer guard. The ideal distributed design (token-bucket middleware + Redis) is in the interview guide only | 3, 5.4, 5.5, 5.8, 8.3, 9 |
 | 2026-12-23 | B5.1 | `SqsNotificationQueue` (body = notification id only, SDK errors not caught → `503` via `NotificationService`) and `AddSqsQueue(config)`: `QueueOptions` `[Required, Url]` validated on start, singleton `AmazonSQSClient` on the default credential chain. `Program.cs` calls it when `Queue__Url` is set. Api `.csproj` excludes `appsettings.Development.json` from publish | 6.3, 6.5, 8.5 |
+| 2026-12-23 | B5.2 | Worker `Function.cs`: provider built once (`static readonly`), environment-variable config, `IStartupValidator.Validate()` (ValidateOnStart needs it outside a host), `AddLambdaLogger` instead of the console logger, `ApproximateReceiveCount` as attempt (invalid → throw), timeout token at `RemainingTime - 2 s`, throw on `Retry`/`FailedFinal`. Batch size must stay 1 | 1.4, 6.5 |
